@@ -1,0 +1,556 @@
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react';
+import * as THREE from 'three';
+import { pushDataLayer } from '../engine/analytics';
+import { buildGarage } from '../engine/buildGarageMesh';
+import type { GarageModel } from '../engine/buildGarageMesh';
+import { formatDecimal, formatMeters, formatRange } from '../engine/format';
+import { getFootprint } from '../engine/geometry';
+import {
+  DEFAULT_PLACEMENT,
+  NEUTRAL_LIGHT,
+  applyLightTransfer,
+  createPhotoCamera,
+  lightTransfer,
+  placeOnPhoto,
+} from '../engine/photoMatch';
+import type { LightMatch } from '../engine/photoMatch';
+import { createSceneKit } from '../engine/scene';
+import type { SceneKit } from '../engine/scene';
+import { SHADOW_COVERAGE, getContactShadowTexture } from '../engine/textures';
+import { SAMPLE_PRESETS } from '../engine/types';
+import type { GarageConfig, PriceBreakdown, SamplePreset, YardPlacement } from '../engine/types';
+import { CloseIcon, DownloadIcon, MoveIcon, PencilIcon, UploadIcon } from './Icons';
+import { Slider, Toggle } from './ui';
+
+interface Photo {
+  id: string;
+  src: string;
+  image: HTMLImageElement;
+}
+
+interface YardVisualizerProps {
+  /** Ukryta zakładka nie buduje modelu i nie rysuje klatek. */
+  isActive: boolean;
+  config: GarageConfig;
+  price: PriceBreakdown;
+  /** Wczytany projekt. Jego zdjęcie pokazujemy, dopóki klient nie wgra własnego. */
+  presetId: SamplePreset['id'];
+  onOwnPhoto: () => void;
+  onEdit: () => void;
+  onRequestQuote: () => void;
+}
+
+const MAX_EXPORT_SIDE = 1600;
+const MAX_UPLOAD_MB = 20;
+const CAPTION = 'Wizualizacja poglądowa';
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('Nie udało się wczytać zdjęcia.'));
+    image.src = src;
+  });
+}
+
+/** Garaż 3D z przezroczystym tłem i cieniem kontaktowym pod obrysem. */
+class YardOverlay {
+  private readonly kit: SceneKit;
+  private readonly camera = createPhotoCamera();
+  private readonly pivot = new THREE.Group();
+  private readonly content = new THREE.Group();
+  private readonly shadow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private model: GarageModel | null = null;
+  private config: GarageConfig | null = null;
+  private pendingConfig: GarageConfig | null = null;
+  private isActive = true;
+  private placement: YardPlacement = DEFAULT_PLACEMENT;
+  private size = { width: 1, height: 1 };
+  private frame = 0;
+
+  constructor(container: HTMLElement) {
+    this.kit = createSceneKit(container, false);
+    this.shadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({
+        map: getContactShadowTexture(),
+        color: '#000000',
+        transparent: true,
+        opacity: 0.62,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+    );
+    this.shadow.rotation.x = -Math.PI / 2;
+    this.shadow.position.y = -0.01;
+    this.content.add(this.shadow);
+    this.pivot.add(this.content);
+    this.kit.scene.add(this.pivot);
+  }
+
+  setActive(active: boolean): void {
+    this.isActive = active;
+    if (!active) {
+      cancelAnimationFrame(this.frame);
+      this.frame = 0;
+      return;
+    }
+    if (this.pendingConfig) this.setConfig(this.pendingConfig);
+    this.requestRender();
+  }
+
+  setConfig(config: GarageConfig): void {
+    if (!this.isActive) {
+      this.pendingConfig = config;
+      return;
+    }
+    this.pendingConfig = null;
+    this.config = config;
+    this.model?.dispose();
+    this.model = buildGarage(config, { hideGround: true });
+    this.content.add(this.model.group);
+    const { xMin, xMax, zMin, zMax } = getFootprint(config);
+    // Zasięg cienia poza obrys jest stały w metrach, niezależnie od wielkości garażu.
+    this.shadow.scale.set((xMax - xMin) / SHADOW_COVERAGE, (zMax - zMin) / SHADOW_COVERAGE, 1);
+    this.shadow.position.x = (xMin + xMax) / 2;
+    this.kit.updateShadows();
+    this.requestRender();
+  }
+
+  setPlacement(placement: YardPlacement): void {
+    // Przesuwanie i skala działają na gotowym rzucie. Tylko obrót zmienia garaż względem słońca.
+    if (placement.rotation !== this.placement.rotation) this.kit.updateShadows();
+    this.placement = placement;
+    this.requestRender();
+  }
+
+  setShadow(visible: boolean): void {
+    this.shadow.visible = visible;
+    this.requestRender();
+  }
+
+  resize(width: number, height: number): void {
+    if (width < 1 || height < 1) return;
+    this.size = { width, height };
+    this.kit.renderer.setSize(width, height);
+    this.render(width / height);
+  }
+
+  /** Rysuje garaż w rozdzielczości zdjęcia i kopiuje wynik na osobny canvas. */
+  exportLayer(width: number, height: number): HTMLCanvasElement {
+    const { renderer } = this.kit;
+    const pixelRatio = renderer.getPixelRatio();
+    renderer.setPixelRatio(1);
+    renderer.setSize(width, height, false);
+    this.render(width / height);
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext('2d')?.drawImage(renderer.domElement, 0, 0);
+    renderer.setPixelRatio(pixelRatio);
+    this.resize(this.size.width, this.size.height);
+    return canvas;
+  }
+
+  dispose(): void {
+    cancelAnimationFrame(this.frame);
+    this.model?.dispose();
+    this.shadow.geometry.dispose();
+    this.shadow.material.dispose();
+    this.kit.dispose();
+  }
+
+  private requestRender(): void {
+    if (this.frame || !this.isActive) return;
+    this.frame = requestAnimationFrame(() => {
+      this.frame = 0;
+      this.render(this.size.width / this.size.height);
+    });
+  }
+
+  private render(aspect: number): void {
+    if (!this.config) return;
+    placeOnPhoto(this.camera, this.pivot, this.config, this.placement, aspect);
+    this.kit.renderer.render(this.kit.scene, this.camera);
+  }
+}
+
+function drawCaption(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+  const size = Math.max(12, Math.round(width / 85));
+  const margin = Math.round(size * 0.9);
+  ctx.font = `500 ${size}px "Inter Variable", Inter, system-ui, sans-serif`;
+  ctx.textBaseline = 'middle';
+  const textWidth = ctx.measureText(CAPTION).width;
+  ctx.fillStyle = 'rgba(17, 24, 39, 0.72)';
+  ctx.fillRect(width - textWidth - margin * 3, height - size * 2 - margin, textWidth + margin * 2, size * 2);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillText(CAPTION, width - textWidth - margin * 2, height - size - margin);
+}
+
+function download(dataUrl: string, fileName: string): void {
+  const link = document.createElement('a');
+  link.href = dataUrl;
+  link.download = fileName;
+  link.click();
+}
+
+export function YardVisualizer({
+  isActive,
+  config,
+  price,
+  presetId,
+  onOwnPhoto,
+  onEdit,
+  onRequestQuote,
+}: YardVisualizerProps) {
+  const layerRef = useRef<HTMLDivElement>(null);
+  const overlayRef = useRef<YardOverlay | null>(null);
+  const uploadUrlRef = useRef<string | null>(null);
+  const loadIdRef = useRef(0);
+  const dragRef = useRef<{ x: number; y: number; placement: YardPlacement } | null>(null);
+  const filterId = `light-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+
+  const [photo, setPhoto] = useState<Photo | null>(null);
+  const [ownPhoto, setOwnPhoto] = useState<Photo | null>(null);
+  const [placement, setPlacement] = useState<YardPlacement>(SAMPLE_PRESETS[0]?.placement ?? DEFAULT_PLACEMENT);
+  const [light, setLight] = useState<LightMatch>(NEUTRAL_LIGHT);
+  const [hasShadow, setHasShadow] = useState(true);
+  const [message, setMessage] = useState('');
+  const [isUnsupported, setIsUnsupported] = useState(false);
+
+  const move = useCallback((patch: Partial<YardPlacement>): void => {
+    setPlacement((current) => ({ ...current, ...patch }));
+  }, []);
+
+  const showPhoto = useCallback((next: Photo, nextPlacement: YardPlacement): void => {
+    setPhoto(next);
+    setPlacement(nextPlacement);
+    setLight(NEUTRAL_LIGHT);
+    setMessage('');
+  }, []);
+
+  const selectSample = useCallback(
+    async (id: string): Promise<void> => {
+      const preset = SAMPLE_PRESETS.find((p) => p.id === id);
+      if (!preset) return;
+      const loadId = ++loadIdRef.current;
+      try {
+        const image = await loadImage(preset.beforeSrc);
+        if (loadId !== loadIdRef.current) return;
+        showPhoto({ id, src: preset.beforeSrc, image }, preset.placement);
+      } catch {
+        setMessage('Nie udało się wczytać przykładowego zdjęcia. Wgraj własne.');
+      }
+    },
+    [showPhoto],
+  );
+
+  useEffect(() => {
+    if (!uploadUrlRef.current) void selectSample(presetId);
+  }, [presetId, selectSample]);
+
+  useEffect(() => {
+    const layer = layerRef.current;
+    if (!layer) return;
+    let overlay: YardOverlay;
+    try {
+      overlay = new YardOverlay(layer);
+    } catch (error) {
+      console.error('Nie udało się uruchomić WebGL.', error);
+      setIsUnsupported(true);
+      return;
+    }
+    overlayRef.current = overlay;
+    const observer = new ResizeObserver(() => overlay.resize(layer.clientWidth, layer.clientHeight));
+    observer.observe(layer);
+    return () => {
+      observer.disconnect();
+      overlay.dispose();
+      overlayRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => overlayRef.current?.setActive(isActive), [isActive]);
+  useEffect(() => overlayRef.current?.setConfig(config), [config]);
+  useEffect(() => overlayRef.current?.setPlacement(placement), [placement]);
+  useEffect(() => overlayRef.current?.setShadow(hasShadow), [hasShadow]);
+
+  const handleUpload = async (file: File | undefined): Promise<void> => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setMessage('To nie jest zdjęcie. Wybierz plik JPG, PNG lub WebP.');
+      return;
+    }
+    if (file.size > MAX_UPLOAD_MB * 1024 * 1024) {
+      setMessage(`Zdjęcie jest za duże. Limit to ${MAX_UPLOAD_MB} MB.`);
+      return;
+    }
+    loadIdRef.current++;
+    const src = URL.createObjectURL(file);
+    try {
+      const image = await loadImage(src);
+      if (uploadUrlRef.current) URL.revokeObjectURL(uploadUrlRef.current);
+      uploadUrlRef.current = src;
+      const next = { id: 'own', src, image };
+      setOwnPhoto(next);
+      showPhoto(next, DEFAULT_PLACEMENT);
+      onOwnPhoto();
+      pushDataLayer('yard_photo_upload', { width: image.naturalWidth, height: image.naturalHeight });
+    } catch {
+      URL.revokeObjectURL(src);
+      setMessage('Przeglądarka nie odczytała tego zdjęcia. Zapisz je jako JPG i spróbuj ponownie.');
+    }
+  };
+
+  /** Składa zdjęcie, garaż i podpis w jeden obraz PNG. */
+  const compose = (): string | null => {
+    const overlay = overlayRef.current;
+    if (!photo || !overlay) return null;
+    const { naturalWidth, naturalHeight } = photo.image;
+    const ratio = Math.min(1, MAX_EXPORT_SIDE / Math.max(naturalWidth, naturalHeight));
+    const width = Math.round(naturalWidth * ratio);
+    const height = Math.round(naturalHeight * ratio);
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(photo.image, 0, 0, width, height);
+
+    const layer = overlay.exportLayer(width, height);
+    const layerCtx = layer.getContext('2d');
+    if (layerCtx) {
+      const pixels = layerCtx.getImageData(0, 0, width, height);
+      applyLightTransfer(pixels.data, lightTransfer(light));
+      layerCtx.putImageData(pixels, 0, 0);
+    }
+    ctx.drawImage(layer, 0, 0);
+    drawCaption(ctx, width, height);
+    return canvas.toDataURL('image/png');
+  };
+
+  const handleDownload = (): void => {
+    const url = compose();
+    if (!url) {
+      setMessage('Najpierw wczytaj zdjęcie.');
+      return;
+    }
+    download(url, 'garaz-na-dzialce.png');
+    pushDataLayer('yard_image_download', { sample: photo?.id });
+  };
+
+  const handlePointerDown = (event: PointerEvent<HTMLDivElement>): void => {
+    if (!event.isPrimary) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragRef.current = { x: event.clientX, y: event.clientY, placement };
+  };
+
+  const handlePointerMove = (event: PointerEvent<HTMLDivElement>): void => {
+    const drag = dragRef.current;
+    if (!drag || !event.isPrimary) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const clamp = (value: number): number => Math.min(1.1, Math.max(-1.1, value));
+    move({
+      x: clamp(drag.placement.x + ((event.clientX - drag.x) / rect.width) * 2),
+      y: clamp(drag.placement.y - ((event.clientY - drag.y) / rect.height) * 2),
+    });
+  };
+
+  const handleKeyDown = (event: KeyboardEvent): void => {
+    const step = event.shiftKey ? 0.08 : 0.02;
+    const moves: Partial<Record<string, Partial<YardPlacement>>> = {
+      ArrowLeft: { x: placement.x - step },
+      ArrowRight: { x: placement.x + step },
+      ArrowUp: { y: placement.y + step },
+      ArrowDown: { y: placement.y - step },
+    };
+    const patch = moves[event.key];
+    if (!patch) return;
+    event.preventDefault();
+    move(patch);
+  };
+
+  const { gain, offset } = lightTransfer(light);
+  // Filtr SVG kosztuje osobny przebieg przy każdej klatce, więc neutralne światło go pomija.
+  const isLightNeutral = light.brightness === 1 && light.contrast === 1 && light.warmth === 0;
+  const aspect = photo ? photo.image.naturalWidth / photo.image.naturalHeight : 16 / 9;
+  const changeLight = (patch: Partial<LightMatch>): void => {
+    setLight((current) => ({ ...current, ...patch }));
+  };
+
+  return (
+    <div className="workspace">
+      <section className="yard-main" aria-label="Garaż na zdjęciu działki">
+        <div className="stage-area">
+          <div
+            className="stage"
+            style={{ '--aspect': aspect } as CSSProperties}
+            tabIndex={0}
+            role="group"
+            aria-label="Przeciągnij garaż po zdjęciu albo przesuń go strzałkami"
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={() => (dragRef.current = null)}
+            onPointerCancel={() => (dragRef.current = null)}
+            onKeyDown={handleKeyDown}
+          >
+            {photo && <img src={photo.src} alt="Zdjęcie działki pod garaż" draggable={false} />}
+            <div
+              ref={layerRef}
+              className="stage-layer"
+              style={isLightNeutral ? undefined : { filter: `url(#${filterId})` }}
+            />
+          </div>
+          <svg width="0" height="0" aria-hidden="true" className="sr-only">
+            <filter id={filterId} colorInterpolationFilters="sRGB">
+              <feComponentTransfer>
+                <feFuncR type="linear" slope={gain[0]} intercept={offset} />
+                <feFuncG type="linear" slope={gain[1]} intercept={offset} />
+                <feFuncB type="linear" slope={gain[2]} intercept={offset} />
+              </feComponentTransfer>
+            </filter>
+          </svg>
+        </div>
+        <div className="stage-foot">
+          <p className="stage-hint">
+            <MoveIcon />
+            {isUnsupported
+              ? 'Ta przeglądarka nie obsługuje WebGL, więc nie pokażemy garażu na zdjęciu.'
+              : 'Przeciągnij garaż na miejsce. Skalę, kąt i światło ustaw suwakami.'}
+          </p>
+          {message && (
+            <p className="stage-message" role="alert">
+              <span>{message}</span>
+              <button type="button" className="icon-button" aria-label="Zamknij komunikat" onClick={() => setMessage('')}>
+                <CloseIcon />
+              </button>
+            </p>
+          )}
+          <div className="cta-row">
+            <button type="button" className="button" disabled={!photo || isUnsupported} onClick={handleDownload}>
+              <DownloadIcon />
+              <span>Pobierz obraz PNG</span>
+            </button>
+            <button type="button" className="button" onClick={onEdit}>
+              <PencilIcon />
+              <span>Zmień wymiary w 3D</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <aside className="panel" aria-label="Ustawienia zdjęcia">
+        <div className="panel-head">
+          <h3>Garaż na zdjęciu działki</h3>
+          <p>Zdjęcie zostaje wyłącznie w Twojej przeglądarce. Nic nie jest wysyłane na serwer.</p>
+        </div>
+        <div className="panel-scroll">
+          <div className="field">
+            <span className="field-label">Zdjęcie działki</span>
+            <div className="photos">
+              {SAMPLE_PRESETS.map((preset, index) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className="photo"
+                  aria-pressed={photo?.id === preset.id}
+                  onClick={() => {
+                    void selectSample(preset.id);
+                    pushDataLayer('yard_sample_select', { sample: preset.id });
+                  }}
+                >
+                  <img src={preset.beforeSrc} alt="" width={1400} height={787} />
+                  <span>{index === 0 ? 'Podjazd' : 'Trawnik'}</span>
+                </button>
+              ))}
+              <label className="photo photo-upload" data-active={photo?.id === 'own' || undefined}>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(event) => {
+                    void handleUpload(event.currentTarget.files?.[0]);
+                    event.currentTarget.value = '';
+                  }}
+                />
+                {ownPhoto ? <img src={ownPhoto.src} alt="" /> : <UploadIcon />}
+                <span>Wgraj własne zdjęcie</span>
+              </label>
+            </div>
+          </div>
+          <Slider
+            label="Skala"
+            value={Math.round(placement.scale * 100)}
+            min={35}
+            max={150}
+            step={1}
+            format={(v) => `${v}%`}
+            onChange={(v) => move({ scale: v / 100 })}
+          />
+          <Slider
+            label="Obrót poziomy"
+            value={placement.rotation}
+            min={-180}
+            max={180}
+            step={1}
+            format={(v) => `${v}°`}
+            onChange={(rotation) => move({ rotation })}
+          />
+          <Slider
+            label="Wysokość kamery (perspektywa)"
+            value={placement.cameraHeight}
+            min={0.6}
+            max={6}
+            step={0.1}
+            format={formatMeters}
+            onChange={(cameraHeight) => move({ cameraHeight })}
+          />
+          <fieldset className="field light-group">
+            <legend className="field-label">Dopasowanie światła</legend>
+            <Slider
+              label="Jasność"
+              value={light.brightness}
+              min={0.5}
+              max={1.5}
+              step={0.01}
+              format={(v) => `${Math.round(v * 100)}%`}
+              onChange={(brightness) => changeLight({ brightness })}
+            />
+            <Slider
+              label="Kontrast"
+              value={light.contrast}
+              min={0.6}
+              max={1.4}
+              step={0.01}
+              format={(v) => `${Math.round(v * 100)}%`}
+              onChange={(contrast) => changeLight({ contrast })}
+            />
+            <Slider
+              label="Ciepło barw"
+              value={light.warmth}
+              min={-1}
+              max={1}
+              step={0.05}
+              format={(v) => formatDecimal(v, 2)}
+              onChange={(warmth) => changeLight({ warmth })}
+            />
+          </fieldset>
+          <Toggle
+            label="Cień kontaktowy"
+            checked={hasShadow}
+            onChange={setHasShadow}
+          />
+        </div>
+        <div className="panel-foot">
+          <p className="price-line">
+            <small>Orientacyjna cena brutto</small>
+            <strong>{formatRange(price.rangeLow, price.rangeHigh)}</strong>
+          </p>
+          <button type="button" className="button button-primary button-wide" onClick={onRequestQuote}>
+            Odbierz wycenę
+          </button>
+        </div>
+      </aside>
+    </div>
+  );
+}
