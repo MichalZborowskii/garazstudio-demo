@@ -1,122 +1,289 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import demoTenant from '../../../public/tenants/demo.json';
+import { ConfigPanel } from '../../components/ConfigPanel';
+import { FloorPlan2D } from '../../components/FloorPlan2D';
+import { LeadOutputPreview } from '../../components/LeadOutputPreview';
+import { PrintSheetContent } from '../../components/PrintSheet';
+import { buildEnhancedConversion } from '../analytics';
+import { listPlanItems } from '../describe';
 import {
+  CORNER_MARGIN,
+  GATE_GAP,
+  GATE_HEADROOM,
+  LIMITS,
   MIN_CARPORT_CLEARANCE,
+  OPENING_GAP,
   carportEdgeHeight,
-  getGateCenters,
   getWallOpenings,
+  maxGateCount,
+  maxGateWidth,
   roofHeightAt,
   visualKey,
+  wallLength,
 } from '../geometry';
-import { calculateLeadScore, calculatePrice, estimateLeadMetrics } from '../pricing';
+import {
+  WALL_ORDER,
+  addGate,
+  addOpening,
+  centerGate,
+  moveGate,
+  removeGate,
+  removeOpening,
+  resizeGarage,
+  updateGate,
+  updateOpening,
+} from '../layout';
+import { calculateLeadScore, calculatePrice, estimateLeadMetrics, toLeadPrice } from '../pricing';
 import { validateAndNormalizeConfig } from '../rules';
-import { DEFAULT_CONFIG, SAMPLE_PRESETS, VOIVODESHIPS, WALL_HEIGHTS } from '../types';
-import type { GarageConfig } from '../types';
+import { buildShareUrl, decodeConfigFromQuery, encodeConfigToQuery } from '../shareLink';
+import { DEFAULT_TENANT, applyTenantFeatures, resolveTenantConfig } from '../tenantConfig';
+import type { TenantConfig } from '../tenantConfig';
+import { DEFAULT_CONFIG, ROOF_LABELS, SAMPLE_PRESETS, VOIVODESHIPS, WALL_HEIGHTS, WINDOW_VARIANTS } from '../types';
+import type {
+  AllWallSide,
+  GarageConfig,
+  GateItem,
+  LeadPayload,
+  OpeningItem,
+  PriceMode,
+  RoofType,
+  WindowVariant,
+} from '../types';
+
+const ROOFS = Object.keys(ROOF_LABELS) as RoofType[];
+
+const gate = (patch: Partial<GateItem> = {}): GateItem => ({
+  id: 'g1',
+  type: 'doubleLeaf',
+  width: 2.4,
+  height: 2,
+  offsetM: 0.3,
+  finish: 'ral7016',
+  hasAutomation: false,
+  hasWicket: false,
+  hasGlazing: false,
+  ...patch,
+});
+
+const door = (id: string, wall: AllWallSide, offsetM: number, patch: Partial<OpeningItem> = {}): OpeningItem => ({
+  id,
+  kind: 'door',
+  wall,
+  offsetM,
+  width: 0.9,
+  height: 2,
+  bottom: 0,
+  hinge: 'left',
+  finish: 'ral7016',
+  ...patch,
+});
+
+const windowItem = (
+  id: string,
+  wall: AllWallSide,
+  offsetM: number,
+  windowVariant: WindowVariant = 'tilt80x60',
+): OpeningItem => {
+  const { width, height, bottom } = WINDOW_VARIANTS[windowVariant];
+  return { id, kind: 'window', wall, offsetM, width, height, bottom, windowVariant, frameColor: 'white' };
+};
 
 const make = (patch: Partial<GarageConfig> = {}): GarageConfig => ({ ...DEFAULT_CONFIG, ...patch });
 
+/** Prosty garaż 3 x 5 m bez dodatków, z jedną bramą dwuskrzydłową. */
 const basic = (patch: Partial<GarageConfig> = {}): GarageConfig =>
   make({
     width: 3,
     length: 5,
     wallHeight: 2.13,
     roofType: 'rear',
-    gateFinish: 'ral7016',
-    gateType: 'doubleLeaf',
-    gateWidth: 2.4,
-    gateHeight: 2,
-    hasAutomation: false,
+    roofCover: 'trapez',
+    wallFinish: 'ral7016',
+    roofFinish: 'ral7016',
+    trimFinish: 'ral7016',
+    gates: [gate()],
+    openings: [],
+    carportSide: 'none',
+    hasAnchoring: false,
     hasGutters: false,
     hasAntiCondensation: false,
+    hasPvReinforcement: false,
+    structureType: 'standard',
+    voivodeship: 'malopolskie',
     ...patch,
   });
 
+const normalize = (config: GarageConfig): GarageConfig => validateAndNormalizeConfig(config).config;
 const codes = (config: GarageConfig): string[] =>
   validateAndNormalizeConfig(config).issues.map((issue) => issue.code);
+const tenantWith = (patch: Partial<TenantConfig>): TenantConfig => ({ ...DEFAULT_TENANT, ...patch });
 
-/** Wszystkie sensowne kombinacje, na których sprawdzamy niezmienniki reguł. */
+/** Bramy od lewej do prawej z zachowanymi marginesami i odstępami. */
+function expectValidLayout(config: GarageConfig): void {
+  for (const wall of WALL_ORDER) {
+    const items = [
+      ...(wall === 'front' ? config.gates.map((g) => ({ ...g, isGate: true })) : []),
+      ...config.openings.filter((o) => o.wall === wall).map((o) => ({ ...o, isGate: false })),
+    ].sort((a, b) => a.offsetM - b.offsetM);
+    items.forEach((item, index) => {
+      expect(item.offsetM).toBeGreaterThanOrEqual(CORNER_MARGIN - 1e-6);
+      expect(item.offsetM + item.width).toBeLessThanOrEqual(wallLength(config, wall) - CORNER_MARGIN + 1e-6);
+      const next = items[index + 1];
+      if (!next) return;
+      const gap = item.isGate && next.isGate ? GATE_GAP : OPENING_GAP;
+      expect(next.offsetM - item.offsetM - item.width).toBeGreaterThanOrEqual(gap - 1e-6);
+    });
+  }
+}
+
+/** Kombinacje, na których sprawdzamy niezmienniki reguł. Wejście jest celowo zbyt ciasne. */
 function* combinations(): Generator<GarageConfig> {
-  for (const width of [3, 4.5, 5, 5.5, 6, 9])
-    for (const length of [4, 5, 8])
-      for (const wallHeight of WALL_HEIGHTS)
-        for (const roofType of ['rear', 'gable', 'right', 'hidden'] as const)
-          for (const gateCount of [1, 2] as const)
+  for (const width of [3, 4.5, 5.5, 7, 12])
+    for (const length of [3, 5, 10])
+      for (const wallHeight of [2, 2.33, 3])
+        for (const roofType of ROOFS)
+          for (const gateCount of [1, 2, 3])
             for (const carportSide of ['none', 'left', 'right'] as const)
-              for (const carportWidth of [2, 3] as const)
-                for (const wall of ['left', 'right', 'back'] as const)
-                  yield make({
-                    width,
-                    length,
-                    wallHeight,
-                    roofType,
-                    gateCount,
-                    gateWidth: 9,
-                    gateHeight: 3,
-                    carportSide,
-                    carportWidth,
-                    hasSideDoor: true,
-                    hasWindow: true,
-                    sideDoorWall: wall,
-                    windowWall: wall,
-                  });
+              for (const carportWidth of [2, 4] as const)
+                yield make({
+                  width,
+                  length,
+                  wallHeight,
+                  roofType,
+                  gableRise: 1.4,
+                  gates: Array.from({ length: gateCount }, (_, index) =>
+                    gate({ id: `g${index + 1}`, width: 3, height: 3, offsetM: index }),
+                  ),
+                  carportSide,
+                  carportWidth,
+                  openings: [
+                    door('d1', 'left', 0.3),
+                    windowItem('w1', 'left', 0.5, 'tilt100x60'),
+                    door('d2', 'front', 1),
+                    windowItem('w2', 'right', 9, 'fix50x150'),
+                    windowItem('w3', 'back', 0),
+                  ],
+                });
 }
 
 describe('validateAndNormalizeConfig', () => {
   it('nie zmienia obiektu wejściowego', () => {
-    const input = make({ width: 4, gateCount: 2 });
+    const input = make({ width: 4, gates: [gate({ width: 6 }), gate({ id: 'g2' })] });
     const copy = structuredClone(input);
     validateAndNormalizeConfig(input);
     expect(input).toEqual(copy);
   });
 
-  it.each([3, 4, 5])('blokuje 2 bramy przy szerokości %s m', (width) => {
-    const { config, issues } = validateAndNormalizeConfig(make({ width, gateCount: 2 }));
-    expect(config.gateCount).toBe(1);
-    expect(issues.some((i) => i.code === 'two-gates-width' && i.severity === 'warning')).toBe(true);
+  it('normalizuje wymiary spoza zakresu', () => {
+    const { width, length, wallHeight } = normalize(make({ width: 20, length: 1, wallHeight: 2.4 }));
+    expect([width, length]).toEqual([LIMITS.width.max, LIMITS.length.min]);
+    expect(WALL_HEIGHTS).toContain(wallHeight);
   });
 
-  it.each([5.5, 6, 9])('dopuszcza 2 bramy przy szerokości %s m', (width) => {
-    const { config } = validateAndNormalizeConfig(make({ width, gateCount: 2, gateWidth: 2.3 }));
-    expect(config.gateCount).toBe(2);
-    expect(config.gateWidth).toBe(2.3);
+  it.each([
+    [3, 1],
+    [4.5, 1],
+    [5, 2],
+    [6.5, 2],
+    [7, 3],
+    [12, 3],
+  ])('przy szerokości %s m mieści najwyżej %s bram', (width, count) => {
+    const gates = [1, 2, 3].map((n) => gate({ id: `g${n}`, width: 2, offsetM: (n - 1) * 2.3 + 0.25 }));
+    const { config, issues } = validateAndNormalizeConfig(basic({ width, gates }));
+    expect(maxGateCount(width)).toBe(count);
+    expect(config.gates).toHaveLength(count);
+    expect(issues.some((i) => i.code === 'gate-count')).toBe(count < 3);
+    expectValidLayout(config);
   });
 
-  it('obcina wysokość bramy do wysokości ściany minus 0,13 m', () => {
-    const { config, issues } = validateAndNormalizeConfig(make({ wallHeight: 2.13, gateHeight: 2.4 }));
-    expect(config.gateHeight).toBe(2);
+  it('dodaje bramę, gdy lista jest pusta', () => {
+    const { config, issues } = validateAndNormalizeConfig(basic({ gates: [] }));
+    expect(config.gates).toHaveLength(1);
+    expect(issues.map((i) => i.code)).toContain('gate-required');
+  });
+
+  it('trzyma niezależne wymiary, typy i kolory trzech bram', () => {
+    const gates = [
+      gate({ id: 'g1', width: 2.5, offsetM: 0.3 }),
+      gate({ id: 'g2', width: 3, height: 2.2, offsetM: 3.1, type: 'sectional', finish: 'goldenOak' }),
+      gate({ id: 'g3', width: 2, height: 2.1, offsetM: 6.5, type: 'upAndOver', finish: 'ral9010' }),
+    ];
+    const { config, issues } = validateAndNormalizeConfig(basic({ width: 9, wallHeight: 2.5, gates }));
+    expect(config.gates).toEqual(gates);
+    expect(issues).toEqual([]);
+  });
+
+  it('obcina wysokość bramy do wysokości ściany minus zapas', () => {
+    const { config, issues } = validateAndNormalizeConfig(basic({ gates: [gate({ height: 2.4 })] }));
+    expect(config.gates[0]!.height).toBeLessThanOrEqual(2.13 - GATE_HEADROOM + 1e-6);
     expect(issues.map((i) => i.code)).toContain('gate-height');
   });
 
-  it('koryguje szerokość bram do słupków i odstępu', () => {
-    expect(validateAndNormalizeConfig(make({ width: 3, gateWidth: 4.5 })).config.gateWidth).toBe(2.5);
-    expect(validateAndNormalizeConfig(make({ width: 5.5, gateCount: 2, gateWidth: 3 })).config.gateWidth).toBe(2.3);
+  it('zostawia furtkę i przeszklenie tylko w pasującym typie bramy', () => {
+    const extras = { hasWicket: true, hasGlazing: true };
+    const flags = (type: GateItem['type']) => {
+      const [first] = normalize(basic({ gates: [gate({ ...extras, type })] })).gates;
+      return [first!.hasWicket, first!.hasGlazing];
+    };
+    expect(flags('sectional')).toEqual([false, true]);
+    expect(flags('upAndOver')).toEqual([true, false]);
+    expect(flags('doubleLeaf')).toEqual([true, false]);
   });
 
-  it('przenosi drzwi i okno ze ściany od strony wiaty', () => {
+  it('przyjmuje drzwi i okna na wszystkich 4 ścianach, także obok bramy', () => {
+    const openings = [
+      door('d1', 'front', 3.2),
+      windowItem('w1', 'front', 4.6),
+      door('d2', 'left', 0.5, { hinge: 'right', width: 1 }),
+      windowItem('w2', 'left', 2, 'tilt100x60'),
+      windowItem('w3', 'right', 1),
+      windowItem('w4', 'back', 0.4, 'fix50x150'),
+      door('d3', 'back', 2),
+    ];
+    const { config, issues } = validateAndNormalizeConfig(basic({ width: 6, wallHeight: 2.33, openings }));
+    expect(config.openings).toEqual(openings);
+    expect(issues).toEqual([]);
+    expect(getWallOpenings(config, 'front')).toHaveLength(3);
+  });
+
+  it.each(['left', 'right'] as const)('nie blokuje drzwi i okna na ścianie od strony wiaty: %s', (side) => {
+    const openings = [door('d1', side, 0.5), windowItem('w1', side, 2)];
+    const config = normalize(basic({ width: 5, wallHeight: 2.5, carportSide: side, openings }));
+    expect(config.openings).toEqual(openings);
+  });
+
+  it('rozsuwa nakładające się otwory na jednej ścianie', () => {
     const { config, issues } = validateAndNormalizeConfig(
-      make({ carportSide: 'right', hasSideDoor: true, sideDoorWall: 'right', hasWindow: true, windowWall: 'right' }),
+      basic({ openings: [door('d1', 'left', 1), windowItem('w1', 'left', 1.2)] }),
     );
-    expect(config.sideDoorWall).toBe('left');
-    expect(config.windowWall).toBe('back');
-    expect(issues.map((i) => i.code)).toEqual(expect.arrayContaining(['door-carport', 'window-carport']));
+    expect(config.openings.map((o) => o.wall)).toEqual(['left', 'left']);
+    expect(config.openings[0]!.offsetM).toBe(1);
+    expect(issues.map((i) => i.code)).toContain('opening-position');
+    expectValidLayout(config);
   });
 
-  it('przenosi okno, gdy ściana jest za krótka na drzwi i okno', () => {
-    const { config, issues } = validateAndNormalizeConfig(
-      make({ length: 4, hasSideDoor: true, sideDoorWall: 'left', hasWindow: true, windowWall: 'left' }),
-    );
-    expect(config.windowWall).toBe('back');
-    expect(issues.map((i) => i.code)).toContain('door-window-collision');
+  it('przenosi otwór na inną ścianę, gdy na wybranej brakuje miejsca', () => {
+    const { config, issues } = validateAndNormalizeConfig(basic({ openings: [door('d1', 'front', 1)] }));
+    expect(config.openings).toHaveLength(1);
+    expect(config.openings[0]!.wall).not.toBe('front');
+    expect(issues.map((i) => i.code)).toContain('opening-wall');
   });
 
-  it('zostawia drzwi i okno na wspólnej długiej ścianie bez kolizji', () => {
-    const { config } = validateAndNormalizeConfig(
-      make({ length: 5, hasSideDoor: true, sideDoorWall: 'left', hasWindow: true, windowWall: 'left' }),
+  it('nadaje różne identyfikatory powtórzonym bramom i otworom', () => {
+    const config = normalize(
+      basic({
+        width: 8,
+        gates: [gate({ width: 2 }), gate({ width: 2, offsetM: 3 })],
+        openings: [door('x', 'left', 1), door('x', 'right', 1)],
+      }),
     );
-    expect(config.windowWall).toBe('left');
-    expect(getWallOpenings(config, 'left')).toHaveLength(2);
+    const ids = [...config.gates, ...config.openings].map((item) => item.id);
+    expect(new Set(ids).size).toBe(4);
   });
 
-  it('dla attyki wymusza gładką obróbkę i blachę trapezową', () => {
+  it('dla dachu z attyką wymusza gładką obróbkę i blachę trapezową', () => {
     const { config, issues } = validateAndNormalizeConfig(
       make({ roofType: 'hidden', trimFinish: 'goldenOak', roofCover: 'tile' }),
     );
@@ -126,17 +293,12 @@ describe('validateAndNormalizeConfig', () => {
     expect(codes(make({ roofType: 'gable' }))).not.toContain('hidden-roof-info');
   });
 
-  it('podnosi ściany, gdy połać dwuspadowa nad wiatą schodzi za nisko', () => {
+  it('poprawia dach, gdy połać dwuspadowa nad wiatą schodzi za nisko', () => {
     const { config, issues } = validateAndNormalizeConfig(
-      make({ width: 4, wallHeight: 2.13, roofType: 'gable', carportSide: 'left', carportWidth: 3 }),
+      make({ width: 4, wallHeight: 2, roofType: 'gable', gableRise: 1.4, carportSide: 'left', carportWidth: 4 }),
     );
-    expect(config.wallHeight).toBe(2.73);
+    expect(carportEdgeHeight(config)).toBeGreaterThanOrEqual(MIN_CARPORT_CLEARANCE - 1e-6);
     expect(issues.map((i) => i.code)).toContain('carport-clearance');
-  });
-
-  it('normalizuje wymiary spoza zakresu', () => {
-    const { config } = validateAndNormalizeConfig(make({ width: 20, length: 1, wallHeight: 2.4 }));
-    expect([config.width, config.length, config.wallHeight]).toEqual([9, 4, 2.33]);
   });
 
   it('utrzymuje wszystkie niezmienniki dla każdej kombinacji i jest idempotentna', () => {
@@ -145,49 +307,117 @@ describe('validateAndNormalizeConfig', () => {
       const again = validateAndNormalizeConfig(config);
       expect(again.config).toEqual(config);
       expect(again.issues.filter((i) => i.severity === 'warning')).toEqual([]);
-
-      expect(config.gateHeight).toBeLessThanOrEqual(config.wallHeight - 0.13 + 1e-6);
-      const centers = getGateCenters(config);
-      const outer = Math.max(...centers) + config.gateWidth / 2;
-      expect(config.width / 2 - outer).toBeGreaterThanOrEqual(0.25 - 1e-6);
-      if (centers.length === 2) {
-        expect(centers[1]! - centers[0]! - config.gateWidth).toBeGreaterThanOrEqual(0.3 - 1e-6);
+      expect(config.gates.length).toBeGreaterThanOrEqual(1);
+      for (const { height } of config.gates) {
+        expect(height).toBeLessThanOrEqual(config.wallHeight - GATE_HEADROOM + 1e-6);
       }
-
-      expect(config.sideDoorWall).not.toBe(config.carportSide);
-      expect(config.windowWall).not.toBe(config.carportSide);
-      for (const wall of ['left', 'right', 'back'] as const) {
-        const [a, b] = getWallOpenings(config, wall);
-        if (a && b) {
-          expect(Math.abs(a.center - b.center)).toBeGreaterThan((a.width + b.width) / 2 + 0.2);
-        }
+      expectValidLayout(config);
+      if (config.carportSide !== 'none') {
+        expect(carportEdgeHeight(config)).toBeGreaterThanOrEqual(MIN_CARPORT_CLEARANCE - 1e-6);
       }
-      expect(carportEdgeHeight(config)).toBeGreaterThanOrEqual(MIN_CARPORT_CLEARANCE);
     }
   });
 
-  it.each(SAMPLE_PRESETS)('preset $id nie wymaga żadnej korekty', (preset) => {
+  it.each(SAMPLE_PRESETS)('układ $id nie wymaga żadnej korekty', (preset) => {
     const { config, issues } = validateAndNormalizeConfig(preset.config);
     expect(config).toEqual(preset.config);
     expect(issues.filter((i) => i.severity === 'warning')).toEqual([]);
   });
 });
 
+describe('układ bram i otworów', () => {
+  const apply = (config: GarageConfig, patch: Partial<GarageConfig>): GarageConfig => normalize({ ...config, ...patch });
+
+  it('dodaje bramy do limitu i usuwa wybraną, ale nigdy ostatnią', () => {
+    let config = normalize(basic({ width: 9 }));
+    config = apply(config, addGate(config));
+    config = apply(config, addGate(config));
+    expect(config.gates).toHaveLength(3);
+    expectValidLayout(config);
+    expect(apply(config, addGate(config)).gates).toHaveLength(3);
+    const removed = config.gates[1]!.id;
+    config = apply(config, removeGate(config, removed));
+    expect(config.gates.map((g) => g.id)).not.toContain(removed);
+    config = apply(config, removeGate(config, config.gates[0]!.id));
+    expect(apply(config, removeGate(config, config.gates[0]!.id)).gates).toHaveLength(1);
+  });
+
+  it('przesuwa bramę z dokładnością do 1 cm i środkuje ją', () => {
+    const config = normalize(basic({ width: 6 }));
+    expect(apply(config, moveGate(config, 'g1', 1.37)).gates[0]!.offsetM).toBe(1.37);
+    expect(apply(config, centerGate(config, 'g1')).gates[0]!.offsetM).toBeCloseTo(1.8);
+  });
+
+  it('poszerza bramę do granicy bez wchodzenia na sąsiednią', () => {
+    const config = normalize(basic({ width: 7, gates: [gate(), gate({ id: 'g2', offsetM: 4 })] }));
+    const limit = maxGateWidth(config, 'g1');
+    const wide = apply(config, updateGate(config, 'g1', { width: limit }));
+    expect(wide.gates).toHaveLength(2);
+    expect(wide.gates[0]!.width).toBe(limit);
+    expectValidLayout(wide);
+  });
+
+  it('zmiana rozmiaru garażu zostawia poprawny układ', () => {
+    let config = normalize(basic({ width: 12, gates: [gate(), gate({ id: 'g2', offsetM: 4 }), gate({ id: 'g3', offsetM: 8 })] }));
+    for (const width of [9, 7, 5, 3, 12]) {
+      config = apply(config, resizeGarage(config, { width }));
+      expect(config.width).toBe(width);
+      expectValidLayout(config);
+    }
+  });
+
+  it('dodaje, zmienia i usuwa otwory', () => {
+    let config = normalize(basic({ width: 6, wallHeight: 2.33 }));
+    for (const kind of ['door', 'window', 'window'] as const) {
+      const added = addOpening(config, kind);
+      expect(added).not.toBeNull();
+      config = apply(config, added!.patch);
+      expect(config.openings.some((o) => o.id === added!.id)).toBe(true);
+    }
+    const id = config.openings[1]!.id;
+    config = apply(config, updateOpening(config, id, { windowVariant: 'fix50x150' }));
+    config = apply(config, updateOpening(config, id, { wall: 'back' }));
+    expect(config.openings.find((o) => o.id === id)).toMatchObject({ wall: 'back', width: 0.5, height: 1.5 });
+    expectValidLayout(config);
+    expect(apply(config, removeOpening(config, id)).openings).toHaveLength(2);
+  });
+});
+
 describe('roofHeightAt', () => {
-  it('opisuje cztery typy dachów', () => {
-    const at = (patch: Partial<GarageConfig>, x: number, z: number) =>
-      roofHeightAt(make({ width: 6, length: 6, wallHeight: 2.13, ...patch }), x, z);
-    expect(at({ roofType: 'rear' }, 0, 3) - at({ roofType: 'rear' }, 0, -3)).toBeCloseTo(0.25);
-    expect(at({ roofType: 'right' }, -3, 0) - at({ roofType: 'right' }, 3, 0)).toBeCloseTo(0.3);
-    expect(at({ roofType: 'gable' }, 0, 0) - at({ roofType: 'gable' }, 3, 0)).toBeCloseTo(0.55);
-    expect(at({ roofType: 'gable' }, 3, 0)).toBeCloseTo(at({ roofType: 'gable' }, -3, 0));
+  const at = (roofType: RoofType, x: number, z: number): number =>
+    roofHeightAt(make({ width: 6, length: 6, wallHeight: 2.13, gableRise: 0.8, carportSide: 'none', roofType }), x, z);
+
+  it.each([
+    ['rear', [0, 3], [0, -3]],
+    ['hidden', [0, 3], [0, -3]],
+    ['front', [0, -3], [0, 3]],
+    ['right', [-3, 0], [3, 0]],
+    ['left', [3, 0], [-3, 0]],
+  ] as const)('dach %s opada w jedną stronę', (roofType, high, low) => {
+    expect(at(roofType, high[0], high[1])).toBeGreaterThan(at(roofType, 0, 0));
+    expect(at(roofType, 0, 0)).toBeGreaterThan(at(roofType, low[0], low[1]));
+    // W poprzek spadku wysokość się nie zmienia.
+    const [dx, dz] = [high[1], high[0]];
+    expect(at(roofType, dx, dz)).toBeCloseTo(at(roofType, -dx, -dz));
+  });
+
+  it('dach dwuspadowy opada na boki, a szczytowy na przód i tył', () => {
+    expect(at('gable', 0, 0) - at('gable', 3, 0)).toBeCloseTo(0.8);
+    expect(at('gable', 3, 0)).toBeCloseTo(at('gable', -3, 0));
+    expect(at('gable', 0, 3)).toBeCloseTo(at('gable', 0, -3));
+    expect(at('gableFrontBack', 0, 0) - at('gableFrontBack', 0, 3)).toBeCloseTo(0.8);
+    expect(at('gableFrontBack', 0, 3)).toBeCloseTo(at('gableFrontBack', 0, -3));
+    expect(at('gableFrontBack', 3, 0)).toBeCloseTo(at('gableFrontBack', -3, 0));
   });
 });
 
 describe('calculatePrice', () => {
+  const ids = (config: GarageConfig, tenant?: TenantConfig): string[] =>
+    calculatePrice(config, tenant).items.map((item) => item.id);
+
   it('sumuje pozycje do ceny całkowitej i mieści ją w widełkach', () => {
     for (const input of combinations()) {
-      const price = calculatePrice(validateAndNormalizeConfig(input).config);
+      const price = calculatePrice(normalize(input));
       const sum = price.items.reduce((acc, item) => acc + item.amount, 0);
       expect(sum).toBe(price.totalGross);
       expect(price.subtotalGross + price.transportGross).toBe(price.totalGross);
@@ -195,20 +425,18 @@ describe('calculatePrice', () => {
       expect(price.rangeHigh).toBeGreaterThan(price.totalGross);
       expect(price.rangeLow % 100).toBe(0);
       expect(price.rangeHigh % 100).toBe(0);
+      expect(new Set(price.items.map((item) => item.id)).size).toBe(price.items.length);
     }
   });
 
   it('rośnie wraz z szerokością, długością i wysokością', () => {
-    const ascending = (values: number[]) =>
-      values.every((value, index) => index === 0 || value > values[index - 1]!);
-    const steps = (from: number, to: number) =>
-      Array.from({ length: (to - from) * 2 + 1 }, (_, i) => from + i * 0.5);
-    for (const roofType of ['rear', 'gable', 'right', 'hidden'] as const) {
-      expect(ascending(steps(3, 9).map((width) => calculatePrice(basic({ width, roofType })).totalGross))).toBe(true);
-      expect(ascending(steps(4, 8).map((length) => calculatePrice(basic({ length, roofType })).totalGross))).toBe(true);
-      expect(
-        ascending(WALL_HEIGHTS.map((wallHeight) => calculatePrice(basic({ wallHeight, roofType })).totalGross)),
-      ).toBe(true);
+    const isAscending = (values: number[]) => values.every((value, index) => index === 0 || value > values[index - 1]!);
+    const steps = (from: number, to: number) => Array.from({ length: (to - from) * 2 + 1 }, (_, i) => from + i * 0.5);
+    const total = (patch: Partial<GarageConfig>) => calculatePrice(basic(patch)).totalGross;
+    for (const roofType of ROOFS) {
+      expect(isAscending(steps(3, 12).map((width) => total({ width, roofType })))).toBe(true);
+      expect(isAscending(steps(3, 10).map((length) => total({ length, roofType })))).toBe(true);
+      expect(isAscending(WALL_HEIGHTS.map((wallHeight) => total({ wallHeight, roofType })))).toBe(true);
     }
   });
 
@@ -233,24 +461,113 @@ describe('calculatePrice', () => {
   });
 
   it.each([
-    ['hasAutomation', 'automation'],
-    ['hasSideDoor', 'sideDoor'],
-    ['hasWindow', 'window'],
-    ['hasGutters', 'gutters'],
-    ['hasAntiCondensation', 'antiCondensation'],
-    ['hasPvReinforcement', 'pv'],
-  ] as const)('opcja %s dodaje pozycję %s', (field, id) => {
-    const without = calculatePrice(basic({ [field]: false }));
-    const withOption = calculatePrice(basic({ [field]: true }));
-    expect(without.items.some((i) => i.id === id)).toBe(false);
-    expect(withOption.items.some((i) => i.id === id)).toBe(true);
+    ['anchoring', { hasAnchoring: true }],
+    ['gutters', { hasGutters: true }],
+    ['antiCondensation', { hasAntiCondensation: true }],
+    ['pv', { hasPvReinforcement: true }],
+    ['structure', { structureType: 'closedGalvanized' }],
+    ['gate-1-automation', { gates: [gate({ hasAutomation: true })] }],
+    ['gate-1-wicket', { gates: [gate({ hasWicket: true })] }],
+    ['door-1', { openings: [door('d1', 'left', 1)] }],
+    ['window-1', { openings: [windowItem('w1', 'left', 1)] }],
+    ['carport', { carportSide: 'left', carportFrontWall: 'open', carportSideWall: 'open', carportBackWall: 'open' }],
+  ] as const)('dolicza pozycję %s', (id, patch) => {
+    const without = calculatePrice(basic());
+    const withOption = calculatePrice(basic(patch as Partial<GarageConfig>));
+    expect(without.items.some((item) => item.id === id)).toBe(false);
+    expect(withOption.items.some((item) => item.id === id)).toBe(true);
     expect(withOption.totalGross).toBeGreaterThan(without.totalGross);
   });
 
-  it('ściankę ażurową liczy tylko razem z wiatą', () => {
-    const ids = (config: GarageConfig) => calculatePrice(config).items.map((i) => i.id);
-    expect(ids(basic({ carportBackWall: true }))).not.toContain('carportBackWall');
-    expect(ids(basic({ carportBackWall: true, carportSide: 'left' }))).toContain('carportBackWall');
+  it('zabudowę liczy tylko razem z wiatą, dla każdej ściany osobno', () => {
+    const walls = { carportFrontWall: 'open', carportSideWall: 'solid', carportBackWall: 'slats' } as const;
+    expect(ids(basic(walls)).filter((id) => id.startsWith('carport'))).toEqual([]);
+    expect(ids(basic({ ...walls, carportSide: 'left' })).filter((id) => id.startsWith('carport'))).toEqual([
+      'carport',
+      'carport-side',
+      'carport-back',
+    ]);
+  });
+
+  it('w trybie formula nadpisuje tylko stawki podane przez producenta', () => {
+    const config = basic({ gates: [gate({ hasAutomation: true })] });
+    const tenant = tenantWith({ pricing: { mode: 'formula', rates: { automationPerGate: 2000 } } });
+    const amount = (price: ReturnType<typeof calculatePrice>) =>
+      price.items.find((item) => item.id === 'gate-1-automation')?.amount;
+    expect(amount(calculatePrice(config, tenant))).toBe(2000);
+    expect(calculatePrice(config, tenant).totalGross - calculatePrice(config).totalGross).toBe(
+      2000 - amount(calculatePrice(config))!,
+    );
+  });
+
+  it('w trybie matrix bierze bazę z tabeli producenta', () => {
+    const tenant = tenantWith({ pricing: { mode: 'matrix', matrix: { '3x5': 5000, '4x5': 6100, '6x5': 9000 } } });
+    const base = (width: number, length = 5) =>
+      calculatePrice(basic({ width, length }), tenant).items.find((item) => item.id === 'base')?.amount;
+    expect(base(3)).toBe(5000);
+    expect(base(6)).toBe(9000);
+    // Rozmiar spoza tabeli dostaje cenę najbliższego większego.
+    expect(base(3.5)).toBe(6100);
+    // Garaż większy od całej tabeli nie może kosztować tyle co największa pozycja.
+    expect(base(12)).toBeGreaterThan(9000);
+    // Pusta tabela nie zeruje ceny, tylko wraca do stawek.
+    const empty = tenantWith({ pricing: { mode: 'matrix', matrix: {} } });
+    expect(calculatePrice(basic(), empty).totalGross).toBe(calculatePrice(basic()).totalGross);
+  });
+});
+
+describe('TenantConfig', () => {
+  it('wzorcowy plik demo.json odpowiada ustawieniom domyślnym', () => {
+    expect(demoTenant).toEqual(DEFAULT_TENANT);
+    expect(resolveTenantConfig(demoTenant as Partial<TenantConfig>)).toEqual(DEFAULT_TENANT);
+  });
+
+  it('odrzuca błędne pola i niebezpieczne adresy', () => {
+    const tenant = resolveTenantConfig({
+      priceMode: 'inny' as PriceMode,
+      logoUrl: 'javascript:alert(1)',
+      accentColor: 'red;background:url(x)',
+      pricing: { mode: 'formula', rates: { automationPerGate: -5 } },
+    });
+    expect(tenant).toEqual(DEFAULT_TENANT);
+  });
+
+  it('usuwa elementy, których producent nie oferuje', () => {
+    const features = { ...DEFAULT_TENANT.features, carport: false, standingSeam: false, doorsAndWindows: false };
+    const config = applyTenantFeatures(
+      basic({ carportSide: 'left', roofCover: 'standingSeam', openings: [door('d1', 'left', 1)] }),
+      tenantWith({ features }),
+    );
+    expect(config).toMatchObject({ carportSide: 'none', roofCover: 'trapez', openings: [] });
+  });
+});
+
+describe('shareLink', () => {
+  it.each(SAMPLE_PRESETS)('odtwarza układ $id bez strat', ({ config }) => {
+    expect(decodeConfigFromQuery(encodeConfigToQuery(config))).toEqual(config);
+  });
+
+  it('odtwarza każdą poprawną konfigurację', () => {
+    for (const input of combinations()) {
+      const config = normalize(input);
+      expect(decodeConfigFromQuery(encodeConfigToQuery(config))).toEqual(config);
+    }
+  });
+
+  it('uszkodzony link daje null, a niemożliwe wymiary są poprawiane', () => {
+    for (const search of ['', '?cfg=', '?cfg=%%%', '?cfg=abc', `?cfg=${btoa('{"a":1}')}`, `?cfg=${btoa('[99]')}`]) {
+      expect(decodeConfigFromQuery(search)).toBeNull();
+    }
+    const decoded = decodeConfigFromQuery(encodeConfigToQuery(basic({ width: 500 })));
+    expect(decoded?.width).toBe(LIMITS.width.max);
+  });
+
+  it('zachowuje parametry strony, a usuwa parametry reklam i kotwicę', () => {
+    const url = new URL(buildShareUrl(basic(), 'https://example.com/garaze/?page_id=7&gclid=x&utm_source=y&cfg=z#demo'));
+    expect(url.pathname).toBe('/garaze/');
+    expect([...url.searchParams.keys()].sort()).toEqual(['cfg', 'page_id']);
+    expect(url.hash).toBe('');
+    expect(decodeConfigFromQuery(url.search)).toEqual(normalize(basic()));
   });
 });
 
@@ -259,15 +576,118 @@ describe('visualKey', () => {
     expect(visualKey(make({ voivodeship: 'pomorskie' }))).toBe(visualKey(make({ voivodeship: 'slaskie' })));
   });
 
-  it('zmienia się razem z polami widocznymi w 3D, także ze wzmocnieniem pod PV', () => {
-    const base = visualKey(make());
-    const patches: Partial<GarageConfig>[] = [
-      { width: 5 },
-      { wallFinish: 'walnut' },
-      { groundStyle: 'grass' },
-      { hasPvReinforcement: true },
-    ];
-    for (const patch of patches) expect(visualKey(make(patch))).not.toBe(base);
+  const withCarport = basic({ carportSide: 'left' });
+  const withOpenings = basic({ openings: [door('d1', 'left', 1), windowItem('w1', 'left', 3)] });
+  const changeOpening = (index: number, patch: Partial<OpeningItem>): Partial<GarageConfig> => ({
+    openings: withOpenings.openings.map((o, i) => (i === index ? { ...o, ...patch } : o)),
+  });
+
+  it.each<[string, GarageConfig, Partial<GarageConfig>]>([
+    ['szerokość', basic(), { width: 5 }],
+    ['kolor ścian', basic(), { wallFinish: 'walnut' }],
+    ['podłoże', basic(), { groundStyle: 'grass' }],
+    ['wzmocnienie pod PV', basic(), { hasPvReinforcement: true }],
+    ['wysokość szczytu', basic({ roofType: 'gable' }), { gableRise: 1.1 }],
+    ['rąbek', basic(), { roofCover: 'standingSeam' }],
+    ['szerokość przetłoczeń', basic({ ribWidth: 'narrow' }), { ribWidth: 'wide' }],
+    ['druga brama', basic({ width: 7 }), { gates: [gate(), gate({ id: 'g2', offsetM: 4 })] }],
+    ['pozycja bramy', basic(), { gates: [gate({ offsetM: 0.31 })] }],
+    ['kolor bramy', basic(), { gates: [gate({ finish: 'goldenOak' })] }],
+    ['furtka', basic(), { gates: [gate({ hasWicket: true })] }],
+    ['przeszklenie', basic(), { gates: [gate({ hasGlazing: true })] }],
+    ['pozycja drzwi', withOpenings, changeOpening(0, { offsetM: 1.01 })],
+    ['ściana drzwi', withOpenings, changeOpening(0, { wall: 'back' })],
+    ['klamka drzwi', withOpenings, changeOpening(0, { hinge: 'right' })],
+    ['kolor ramy okna', withOpenings, changeOpening(1, { frameColor: 'anthracite' })],
+    ['szerokość wiaty', withCarport, { carportWidth: withCarport.carportWidth === 4 ? 2 : 4 }],
+    ['przód wiaty', withCarport, { carportFrontWall: 'solid' }],
+    ['bok wiaty', withCarport, { carportSideWall: 'solid' }],
+    ['tył wiaty', withCarport, { carportBackWall: 'solid' }],
+  ])('zmienia się, gdy zmienia się %s', (_label, base, patch) => {
+    expect(visualKey({ ...base, ...patch })).not.toBe(visualKey(base));
+  });
+});
+
+describe('widoki', () => {
+  const config = normalize(
+    basic({
+      width: 7,
+      wallHeight: 2.5,
+      carportSide: 'right',
+      carportSideWall: 'slats',
+      gates: [gate(), gate({ id: 'g2', offsetM: 3, type: 'sectional' })],
+      openings: [door('d1', 'left', 1.23), windowItem('w1', 'back', 2)],
+      voivodeship: 'pomorskie',
+    }),
+  );
+  const price = calculatePrice(config);
+  const noop = (): void => undefined;
+  const projectUrl = 'https://example.com/?cfg=abc';
+
+  const render = (priceMode: PriceMode): string => {
+    const tenant = tenantWith({ priceMode });
+    const lead = {
+      lead_id: 'GS-1',
+      created_at: '2026-01-01T10:00:00.000Z',
+      recipient: { id: 'demo', name: 'Przykładowy Producent' },
+      configuration: config,
+      price: toLeadPrice(price, priceMode),
+      project_url: projectUrl,
+    } as unknown as LeadPayload;
+    return [
+      createElement(ConfigPanel, {
+        config,
+        issues: [],
+        price,
+        tenant,
+        onChange: noop,
+        onShowYard: noop,
+        onRequestQuote: noop,
+      }),
+      createElement(LeadOutputPreview, { config, price, tenant, projectUrl, lead: null, onOpenForm: noop }),
+      createElement(PrintSheetContent, { config, price, tenant, snapshot: '', lead }),
+    ]
+      .map((element) => renderToStaticMarkup(element))
+      .join('');
+  };
+
+  it('tabela rzutu 2D podaje ścianę, wymiary i odległość każdego elementu', () => {
+    const html = renderToStaticMarkup(createElement(FloorPlan2D, { config }));
+    const items = listPlanItems(config);
+    expect(items.map((item) => item.symbol)).toEqual(['B1', 'B2', 'D1', 'O1']);
+    for (const item of items) {
+      expect(html).toContain(`<td>${item.wallLabel}</td><td>${item.size} cm</td><td>${item.offsetCm} cm</td>`);
+    }
+    expect(html).toContain('123 cm');
+    expect(html).not.toMatch(/NaN|undefined|Infinity/);
+  });
+
+  it.each(ROOFS)('rzut 2D rysuje się dla dachu %s', (roofType) => {
+    const html = renderToStaticMarkup(createElement(FloorPlan2D, { config: normalize({ ...config, roofType }) }));
+    expect(html).toContain(roofType.startsWith('gable') ? 'kalenica' : 'spad');
+    expect(html).not.toMatch(/NaN|undefined|Infinity/);
+  });
+
+  it('ukryta cena nie zostawia żadnej kwoty w panelu, mailu, danych i na wydruku', async () => {
+    const html = render('hidden');
+    expect(html).toContain('Wycena indywidualna');
+    // Kwota ma zawsze zapis "zł". Trzy sumy sprawdzamy też jako gołe liczby z JSON.
+    expect(html).not.toMatch(/\d\s*zł/u);
+    for (const amount of [price.totalGross, price.rangeLow, price.rangeHigh]) expect(html).not.toContain(String(amount));
+    expect(toLeadPrice(price, 'hidden')).toMatchObject({ range_low: null, range_high: null, total_gross: null });
+    const lead = { contact: { email: 'a@b.pl', phone: '600100200', name: 'A' } } as unknown as LeadPayload;
+    expect(await buildEnhancedConversion(lead, null)).not.toHaveProperty('value');
+  });
+
+  it('dokładna cena i widełki pokazują właściwe kwoty', () => {
+    const plain = (html: string): string => html.replace(/[\s\u00a0\u202f]/gu, '');
+    expect(plain(render('exact'))).toContain(`${price.totalGross}zł`);
+    expect(plain(render('exact'))).not.toContain(`${price.rangeHigh}zł`);
+    expect(plain(render('range'))).toContain(`${price.rangeHigh}zł`);
+  });
+
+  it('link do projektu trafia do maila i na wydruk', () => {
+    expect(render('range').split(`href="${projectUrl}"`)).toHaveLength(3);
   });
 });
 

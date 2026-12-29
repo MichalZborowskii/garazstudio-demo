@@ -7,10 +7,12 @@ import { buildGarage } from '../engine/buildGarageMesh';
 import type { GarageModel } from '../engine/buildGarageMesh';
 import { buildDimensions } from '../engine/dimensions';
 import type { DimensionOverlay } from '../engine/dimensions';
-import { getFootprint, visualKey } from '../engine/geometry';
+import { getFootprint, peakHeight, visualKey } from '../engine/geometry';
 import { createSceneKit } from '../engine/scene';
 import type { GarageConfig, GroundStyle } from '../engine/types';
-import { CarIcon, GateIcon, RoofOffIcon, RulerIcon } from './Icons';
+import type { TenantFeatures } from '../engine/tenantConfig';
+import { FloorPlan2D } from './FloorPlan2D';
+import { CarIcon, GateIcon, LinkIcon, PlanIcon, RoofOffIcon, RulerIcon } from './Icons';
 import { Choice } from './ui';
 
 export interface ViewportHandle {
@@ -27,6 +29,9 @@ interface GarageViewport3DProps {
   config: GarageConfig;
   /** Zmiana wartości ustawia kamerę od nowa, np. po wczytaniu gotowego projektu. */
   viewKey: number;
+  features: TenantFeatures;
+  /** Pełny adres, który otwiera ten sam garaż. */
+  getShareUrl: () => string;
   onGroundChange: (ground: GroundStyle) => void;
 }
 
@@ -58,10 +63,10 @@ function viewDirection(view: ViewPreset, config: GarageConfig): THREE.Vector3 {
     case 'top':
       return new THREE.Vector3(0.0001, 1, 0.42);
     case 'side': {
-      const leftHasMore =
-        config.carportSide === 'left' ||
-        (config.hasSideDoor && config.sideDoorWall === 'left') ||
-        (config.hasWindow && config.windowWall === 'left');
+      // Pokazujemy bok, na którym więcej się dzieje. Wiata waży więcej niż pojedyncze okno.
+      const weight = (side: 'left' | 'right'): number =>
+        config.openings.filter((opening) => opening.wall === side).length + (config.carportSide === side ? 1.5 : 0);
+      const leftHasMore = weight('left') > weight('right');
       return new THREE.Vector3(leftHasMore ? -1 : 1, 0.2, 0.16);
     }
   }
@@ -76,7 +81,7 @@ function getFraming(config: GarageConfig, hasCar: boolean): Framing {
   const { xMin: garageLeft, xMax, zMin, zMax } = getFootprint(config);
   // Bez wiaty auto stoi po lewej stronie garażu, więc kadr musi je objąć.
   const xMin = hasCar && config.carportSide === 'none' ? garageLeft - 2.2 : garageLeft;
-  const height = config.wallHeight + 0.5;
+  const height = peakHeight(config) + 0.2;
   return {
     target: new THREE.Vector3((xMin + xMax) / 2, height * 0.38, 0.2),
     radius: Math.hypot(xMax - xMin, zMax - zMin, height) / 2,
@@ -87,7 +92,7 @@ function getFraming(config: GarageConfig, hasCar: boolean): Framing {
 function fitDistance(radius: number, aspect: number): number {
   const vertical = THREE.MathUtils.degToRad(FOV) / 2;
   const horizontal = Math.atan(Math.tan(vertical) * aspect);
-  return (radius + 0.55) / Math.sin(Math.min(vertical * 1.12, horizontal));
+  return (radius * 1.05 + 0.6) / Math.sin(Math.min(vertical * 1.12, horizontal));
 }
 
 /** Scena Three.js poza Reactem. Rysuje klatki tylko wtedy, gdy coś się zmienia. */
@@ -189,7 +194,8 @@ class ViewportController {
     this.dimensions = buildDimensions(config);
     this.dimensions.group.visible = this.dimensionsVisible;
     this.kit.scene.add(this.dimensions.group);
-    this.kit.updateShadows();
+    const { xMin, xMax, zMax } = getFootprint(config);
+    this.kit.fitShadows(Math.hypot(Math.max(-xMin, xMax), zMax, peakHeight(config)));
 
     this.reframe(before);
   }
@@ -291,7 +297,16 @@ class ViewportController {
     }
     this.controls.minDistance = radius * 1.1;
     this.controls.maxDistance = Math.max(24, radius * 6.5);
+    this.fitFog(radius);
     this.invalidate(100);
+  }
+
+  /** Duży garaż ogląda się z daleka, więc mgła zaczyna się dopiero za nim. */
+  private fitFog(radius: number): void {
+    const { fog } = this.kit.scene;
+    if (!(fog instanceof THREE.Fog)) return;
+    fog.near = Math.max(22, fitDistance(radius, this.camera.aspect) + radius);
+    fog.far = fog.near + 36;
   }
 
   private resize(): void {
@@ -300,6 +315,7 @@ class ViewportController {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.kit.renderer.setSize(width, height);
+    this.fitFog(this.framing().radius);
     if (!this.hasSize) {
       this.flyTo('front');
       this.hasSize = true;
@@ -361,7 +377,23 @@ class ViewportController {
   };
 }
 
-export function GarageViewport3D({ ref, isActive, config, viewKey, onGroundChange }: GarageViewport3DProps) {
+type CopyStatus = 'idle' | 'copied' | 'address';
+
+const COPY_LABELS: Record<CopyStatus, string> = {
+  idle: 'Kopiuj link',
+  copied: 'Skopiowano link',
+  address: 'Link w adresie',
+};
+
+export function GarageViewport3D({
+  ref,
+  isActive,
+  config,
+  viewKey,
+  features,
+  getShareUrl,
+  onGroundChange,
+}: GarageViewport3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const controllerRef = useRef<ViewportController | null>(null);
   const initialConfig = useRef(config);
@@ -371,6 +403,8 @@ export function GarageViewport3D({ ref, isActive, config, viewKey, onGroundChang
   const [isRoofHidden, setIsRoofHidden] = useState(false);
   const [showCar, setShowCar] = useState(false);
   const [showDimensions, setShowDimensions] = useState(true);
+  const [isPlan, setIsPlan] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<CopyStatus>('idle');
 
   useEffect(() => {
     const container = containerRef.current;
@@ -393,7 +427,8 @@ export function GarageViewport3D({ ref, isActive, config, viewKey, onGroundChang
     };
   }, []);
 
-  useEffect(() => controllerRef.current?.setActive(isActive), [isActive]);
+  // Rzut 2D zasłania scenę, więc na ten czas wstrzymujemy przebudowę i klatki.
+  useEffect(() => controllerRef.current?.setActive(isActive && !isPlan), [isActive, isPlan]);
   useEffect(() => controllerRef.current?.setConfig(config), [config]);
   useEffect(() => controllerRef.current?.setGateOpen(isGateOpen), [isGateOpen]);
   useEffect(() => controllerRef.current?.setRoofVisible(!isRoofHidden), [isRoofHidden]);
@@ -402,7 +437,26 @@ export function GarageViewport3D({ ref, isActive, config, viewKey, onGroundChang
   useEffect(() => {
     controllerRef.current?.flyTo('front');
     setView('front');
+    setIsPlan(false);
   }, [viewKey]);
+  useEffect(() => {
+    if (copyStatus === 'idle') return;
+    const timer = window.setTimeout(() => setCopyStatus('idle'), 2200);
+    return () => window.clearTimeout(timer);
+  }, [copyStatus]);
+
+  const copyLink = async (): Promise<void> => {
+    const url = getShareUrl();
+    pushDataLayer('share_link_copy', { size: `${config.width}x${config.length}` });
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopyStatus('copied');
+    } catch {
+      // Bez dostępu do schowka link trafia do paska adresu, skąd da się go skopiować ręcznie.
+      window.history.replaceState(null, '', url);
+      setCopyStatus('address');
+    }
+  };
 
   useImperativeHandle(ref, () => ({
     captureSnapshot: () => controllerRef.current?.captureSnapshot() ?? '',
@@ -422,7 +476,7 @@ export function GarageViewport3D({ ref, isActive, config, viewKey, onGroundChang
   ];
 
   return (
-    <section className="viewport" aria-label="Podgląd garażu w 3D">
+    <section className={isPlan ? 'viewport is-plan' : 'viewport'} aria-label="Podgląd garażu">
       <div className="viewport-canvas" ref={containerRef} />
       {isUnsupported && (
         <p className="viewport-fallback">
@@ -430,7 +484,12 @@ export function GarageViewport3D({ ref, isActive, config, viewKey, onGroundChang
           formularz działają bez podglądu.
         </p>
       )}
-      <div className="viewport-top">
+      {isPlan && (
+        <div className="viewport-plan" tabIndex={0} role="region" aria-label="Rzut 2D garażu">
+          <FloorPlan2D config={config} />
+        </div>
+      )}
+      <div className="viewport-top" hidden={isPlan}>
         <Choice
           legend="Widok kamery"
           hideLegend
@@ -449,6 +508,7 @@ export function GarageViewport3D({ ref, isActive, config, viewKey, onGroundChang
             key={tool.id}
             type="button"
             aria-pressed={tool.pressed}
+            disabled={isPlan}
             onClick={() => {
               tool.toggle(!tool.pressed);
               pushDataLayer('viewer_tool', { tool: tool.id, active: !tool.pressed });
@@ -458,6 +518,25 @@ export function GarageViewport3D({ ref, isActive, config, viewKey, onGroundChang
             <span>{tool.label}</span>
           </button>
         ))}
+        {features.floorPlan2d && (
+          <button
+            type="button"
+            aria-pressed={isPlan}
+            onClick={() => {
+              setIsPlan(!isPlan);
+              pushDataLayer('viewer_tool', { tool: 'plan', active: !isPlan });
+            }}
+          >
+            <PlanIcon />
+            <span>Rzut 2D</span>
+          </button>
+        )}
+        {features.shareLink && (
+          <button type="button" onClick={() => void copyLink()}>
+            <LinkIcon />
+            <span aria-live="polite">{COPY_LABELS[copyStatus]}</span>
+          </button>
+        )}
       </div>
     </section>
   );

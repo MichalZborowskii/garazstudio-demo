@@ -1,22 +1,23 @@
 import * as THREE from 'three';
 import { buildCar } from './buildCar';
-import { buildFrame } from './buildFrame';
-import { addGateFrame, buildDoubleLeafGate, buildSectionalGate, buildUpAndOverGate } from './buildGates';
+import { buildFrame, evenly } from './buildFrame';
+import { addGateFrame, buildGate } from './buildGates';
 import type { GateSetter } from './buildGates';
 import {
   PARAPET_RISE,
+  gateCenter,
   getFootprint,
-  getGateCenters,
   getWallOpenings,
+  isGableRoof,
+  openingCenter,
   roofHeightAt,
 } from './geometry';
 import type { WallOpening } from './geometry';
-import { ROOF_THICKNESS, SKIN, WALL, createGroundMaterial, createMaterials } from './materials';
-import type { Materials } from './materials';
+import { ROOF_THICKNESS, SKIN, WALL, createFinishMaterials, createGroundMaterial, createMaterials } from './materials';
+import type { LeafMaterials, Materials } from './materials';
 import { beam, box, disposeTree, metricBox, pipe, roofSlab } from './meshHelpers';
 import type { Point3 } from './meshHelpers';
-import { getGlassTexture } from './textures';
-import type { GarageConfig, WallSide } from './types';
+import type { AllWallSide, CarportWallFill, GarageConfig, OpeningItem } from './types';
 
 export interface BuildOptions {
   openProgress?: number;
@@ -43,9 +44,8 @@ interface WallSpec {
   topStops: number[];
   position: Point3;
   rotationY: number;
-  /** Otwory od podłoża (bramy i drzwi), od lewej do prawej. */
-  notches: { center: number; width: number; height: number }[];
-  windows: WallOpening[];
+  /** Bramy i drzwi są wcięciami od podłoża, a okna dziurami. */
+  openings: readonly WallOpening[];
 }
 
 /** Obrys ściany patrząc z zewnątrz. Otwory od ziemi są wcięciami, a okna dziurami. */
@@ -53,7 +53,8 @@ function wallShape(spec: WallSpec): THREE.Shape {
   const half = spec.length / 2;
   const shape = new THREE.Shape();
   shape.moveTo(-half, 0);
-  for (const { center, width, height } of [...spec.notches].sort((a, b) => a.center - b.center)) {
+  const notches = spec.openings.filter((opening) => opening.kind !== 'window');
+  for (const { center, width, height } of notches.sort((a, b) => a.center - b.center)) {
     shape.lineTo(center - width / 2, 0);
     shape.lineTo(center - width / 2, height);
     shape.lineTo(center + width / 2, height);
@@ -62,7 +63,8 @@ function wallShape(spec: WallSpec): THREE.Shape {
   shape.lineTo(half, 0);
   for (const u of spec.topStops) shape.lineTo(u, spec.topAt(u));
   shape.closePath();
-  for (const { center, width, height, bottom } of spec.windows) {
+  for (const { kind, center, width, height, bottom } of spec.openings) {
+    if (kind !== 'window') continue;
     const hole = new THREE.Path();
     hole.moveTo(center - width / 2, bottom);
     hole.lineTo(center - width / 2, bottom + height);
@@ -97,73 +99,105 @@ function buildWall(spec: WallSpec, materials: Materials): THREE.Group {
   return group;
 }
 
-function addWindow(wall: THREE.Group, opening: WallOpening, config: GarageConfig, materials: Materials): void {
-  const { center, width, height, bottom } = opening;
+/** Okno PVC. Uchylne ma osobne skrzydło i klamkę u góry, a FIX samą ramę z szybą. */
+function addWindow(
+  wall: THREE.Group,
+  opening: OpeningItem,
+  center: number,
+  frameMaterial: THREE.Material,
+  materials: Materials,
+): void {
+  const { width, height, bottom } = opening;
   const middle = bottom + height / 2;
-  const frameMaterial = new THREE.MeshStandardMaterial({
-    color: config.trimFinish === 'ral9010' ? '#F1F1EE' : '#30363A',
-    roughness: 0.45,
-  });
-  const frame = 0.055;
-  const depth = 0.07;
-  wall.add(
-    box([width, frame, depth], [center, bottom + frame / 2, -0.01], frameMaterial),
-    box([width, frame, depth], [center, bottom + height - frame / 2, -0.01], frameMaterial),
-    box([frame, height - 2 * frame, depth], [center - width / 2 + frame / 2, middle, -0.01], frameMaterial),
-    box([frame, height - 2 * frame, depth], [center + width / 2 - frame / 2, middle, -0.01], frameMaterial),
-    box([0.022, height - 2 * frame, 0.03], [center, middle, 0], frameMaterial),
-    box([width + 0.1, 0.02, 0.09], [center, bottom - 0.012, 0.03], materials.trim),
-    box([0.1, 0.02, 0.02], [center, bottom + height - frame - 0.012, 0.034], materials.metal),
-  );
-  const glass = new THREE.Mesh(
-    new THREE.PlaneGeometry(width - 2 * frame, height - 2 * frame),
-    new THREE.MeshStandardMaterial({
-      map: getGlassTexture(),
-      transparent: true,
-      opacity: 0.86,
-      roughness: 0.06,
-      metalness: 0.35,
-      envMapIntensity: 1.4,
-      side: THREE.DoubleSide,
-    }),
-  );
+  const isTilt = opening.windowVariant !== 'fix50x150';
+  const border = (inset: number, bar: number, depth: number, z: number): void => {
+    const w = width - 2 * inset;
+    const h = height - 2 * inset;
+    wall.add(
+      box([w, bar, depth], [center, middle - h / 2 + bar / 2, z], frameMaterial),
+      box([w, bar, depth], [center, middle + h / 2 - bar / 2, z], frameMaterial),
+      box([bar, h - 2 * bar, depth], [center - w / 2 + bar / 2, middle, z], frameMaterial),
+      box([bar, h - 2 * bar, depth], [center + w / 2 - bar / 2, middle, z], frameMaterial),
+    );
+  };
+  const frame = 0.05;
+  const sash = isTilt ? 0.04 : 0;
+  border(0, frame, 0.07, -0.01);
+  if (isTilt) {
+    border(frame + 0.004, sash, 0.05, -0.012);
+    wall.add(box([0.1, 0.02, 0.02], [center, bottom + height - frame - 0.024, 0.022], materials.metal));
+  }
+  wall.add(box([width + 0.1, 0.02, 0.09], [center, bottom - 0.012, 0.03], materials.trim));
+  const glazing = 2 * (frame + sash);
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(width - glazing, height - glazing), materials.glass);
   glass.position.set(center, middle, -0.012);
   wall.add(glass);
 }
 
-function addSideDoor(wall: THREE.Group, opening: WallOpening, materials: Materials): void {
-  const { center, width, height } = opening;
+/** Drzwi z ościeżnicą. Klamka leży po stronie przeciwnej do zawiasów. */
+function addDoor(
+  wall: THREE.Group,
+  opening: OpeningItem,
+  center: number,
+  leaf: LeafMaterials,
+  materials: Materials,
+): void {
+  const { width, height } = opening;
   const jamb = 0.06;
   const leafWidth = width - 2 * jamb - 0.01;
   const leafHeight = height - jamb - 0.02;
+  const handleSide = opening.hinge === 'right' ? -1 : 1;
+  const handleEdge = center + (handleSide * leafWidth) / 2;
+  const hingeX = center - handleSide * (leafWidth / 2 + 0.004);
   wall.add(
     box([jamb, height, 0.075], [center - width / 2 + jamb / 2, height / 2, -0.012], materials.trim),
     box([jamb, height, 0.075], [center + width / 2 - jamb / 2, height / 2, -0.012], materials.trim),
     box([width - 2 * jamb, jamb, 0.075], [center, height - jamb / 2, -0.012], materials.trim),
-    box([leafWidth, leafHeight, 0.035], [center, 0.012 + leafHeight / 2, -0.024], materials.gateSheet),
-    box([0.04, 0.2, 0.012], [center + leafWidth / 2 - 0.07, 1.02, 0.001], materials.rubber),
-    box([0.13, 0.022, 0.022], [center + leafWidth / 2 - 0.115, 1.05, 0.034], materials.metal),
-    box([0.02, 0.02, 0.04], [center + leafWidth / 2 - 0.06, 1.05, 0.02], materials.metal),
+    box([leafWidth, leafHeight, 0.035], [center, 0.012 + leafHeight / 2, -0.024], leaf.sheet),
+    box([0.04, 0.2, 0.012], [handleEdge - handleSide * 0.07, 1.02, 0.001], materials.rubber),
+    box([0.13, 0.022, 0.022], [handleEdge - handleSide * 0.115, 1.05, 0.034], materials.metal),
+    box([0.02, 0.02, 0.04], [handleEdge - handleSide * 0.06, 1.05, 0.02], materials.metal),
   );
+  for (const y of [0.25, leafHeight - 0.3]) {
+    wall.add(pipe([hingeX, y, 0.03], [hingeX, y + 0.11, 0.03], 0.011, materials.metal));
+  }
 }
 
 /* ---------- Dach ---------- */
 
-function overhangs(config: GarageConfig): { x: number; front: number; back: number } {
+interface Overhangs {
+  x: number;
+  front: number;
+  back: number;
+}
+
+/** Stromy dach dostaje krótszy okap, żeby jego krawędź nie zeszła przed bramę i drzwi. */
+function overhangs(config: GarageConfig): Overhangs {
+  const eave = (run: number): number => Math.min(0.18, Math.max(0.07, 0.045 / (config.gableRise / (run / 2))));
   switch (config.roofType) {
     case 'gable':
-      return { x: 0.18, front: 0.15, back: 0.12 };
+      return { x: eave(config.width), front: 0.15, back: 0.12 };
+    case 'gableFrontBack': {
+      const overhang = eave(config.length);
+      return { x: 0.14, front: overhang, back: overhang };
+    }
     case 'right':
+    case 'left':
       return { x: 0.12, front: 0.12, back: 0.08 };
     case 'rear':
+    case 'front':
       return { x: 0.08, front: 0.14, back: 0.14 };
     case 'hidden':
       return { x: 0, front: 0, back: 0 };
   }
 }
 
+/** Czy połać rośnie w stronę dodatnich wartości osi spadku. */
+const RISES_POSITIVE = { hidden: true, rear: true, front: false, right: false, left: true } as const;
+
 function buildRoof(config: GarageConfig, m: Materials): THREE.Group {
   const roof = new THREE.Group();
+  const { roofType } = config;
   const { xMin, xMax, zMin, zMax } = getFootprint(config);
   const over = overhangs(config);
   const x0 = xMin - over.x;
@@ -172,33 +206,24 @@ function buildRoof(config: GarageConfig, m: Materials): THREE.Group {
   const z1 = zMax + over.front;
   const heightAt = (x: number, z: number): number => roofHeightAt(config, x, z) + 0.004;
 
-  const addSlab = (from: number, to: number, slopeAxis: 'x' | 'z', risesPositive: boolean): void => {
-    const geometry = roofSlab({
-      x0: from,
-      x1: to,
-      z0,
-      z1,
-      heightAt,
-      thickness: ROOF_THICKNESS,
-      slopeAxis,
-      risesPositive,
-    });
-    const slab = new THREE.Mesh(geometry, [m.roof, m.roofUnderside, m.trim]);
-    slab.castShadow = true;
-    slab.receiveShadow = true;
-    roof.add(slab);
+  const slab = (bounds: { x0: number; x1: number; z0: number; z1: number }, slopeAxis: 'x' | 'z', risesPositive: boolean): void => {
+    const geometry = roofSlab({ ...bounds, heightAt, thickness: ROOF_THICKNESS, slopeAxis, risesPositive });
+    const mesh = new THREE.Mesh(geometry, [m.roof, m.roofUnderside, m.trim]);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    roof.add(mesh);
   };
 
-  const isGable = config.roofType === 'gable';
-  if (isGable) {
-    addSlab(x0, 0, 'x', true);
-    addSlab(0, x1, 'x', false);
-  } else if (config.roofType === 'right') {
-    addSlab(x0, x1, 'x', false);
+  if (roofType === 'gable') {
+    slab({ x0, x1: 0, z0, z1 }, 'x', true);
+    slab({ x0: 0, x1, z0, z1 }, 'x', false);
+  } else if (roofType === 'gableFrontBack') {
+    slab({ x0, x1, z0, z1: 0 }, 'z', true);
+    slab({ x0, x1, z0: 0, z1 }, 'z', false);
   } else {
-    addSlab(x0, x1, 'z', true);
+    slab({ x0, x1, z0, z1 }, roofType === 'left' || roofType === 'right' ? 'x' : 'z', RISES_POSITIVE[roofType]);
   }
-  if (config.roofType === 'hidden') return roof;
+  if (roofType === 'hidden') return roof;
 
   // Wiatrownice i obróbki okapu tuż za krawędzią połaci.
   const edgeHeight = 0.15;
@@ -209,25 +234,45 @@ function buildRoof(config: GarageConfig, m: Materials): THREE.Group {
       beam([ax, heightAt(ax, az) + center, az], [bx, heightAt(bx, bz) + center, bz], 0.026, edgeHeight, m.trim),
     );
   };
-  const stops = isGable ? [x0 - offset, 0, x1 + offset] : [x0 - offset, x1 + offset];
+  const stopsX = roofType === 'gable' ? [x0 - offset, 0, x1 + offset] : [x0 - offset, x1 + offset];
+  const stopsZ = roofType === 'gableFrontBack' ? [z0, 0, z1] : [z0, z1];
   for (const z of [z0 - offset, z1 + offset]) {
-    for (let i = 0; i < stops.length - 1; i++) edge(stops[i]!, z, stops[i + 1]!, z);
+    for (let i = 1; i < stopsX.length; i++) edge(stopsX[i - 1]!, z, stopsX[i]!, z);
   }
-  edge(x0 - offset, z0, x0 - offset, z1);
-  edge(x1 + offset, z0, x1 + offset, z1);
+  for (const x of [x0 - offset, x1 + offset]) {
+    for (let i = 1; i < stopsZ.length; i++) edge(x, stopsZ[i - 1]!, x, stopsZ[i]!);
+  }
 
-  if (isGable) {
+  if (isGableRoof(roofType)) {
+    // Gąsior: dwa pasy blachy wzdłuż kalenicy i wałek na ich styku.
+    const isAlongZ = roofType === 'gable';
     const ridgeY = heightAt(0, 0) + ROOF_THICKNESS;
+    const reach = 0.17;
+    const [from, to] = isAlongZ ? [z0, z1] : [x0, x1];
     for (const side of [-1, 1]) {
-      const x = side * 0.17;
-      const drop = heightAt(0, 0) - heightAt(x, 0);
-      const cap = new THREE.Mesh(metricBox(Math.hypot(0.17, drop), 0.014, z1 - z0 + 0.06), m.trim);
-      cap.position.set(x / 2, ridgeY - drop / 2 + 0.018, (z0 + z1) / 2);
-      cap.rotation.z = -side * Math.atan2(drop, 0.17);
+      const d = side * reach;
+      const drop = heightAt(0, 0) - (isAlongZ ? heightAt(d, 0) : heightAt(0, d));
+      const slope = Math.hypot(reach, drop);
+      const angle = side * Math.atan2(drop, reach);
+      const size = isAlongZ ? ([slope, 0.014, to - from + 0.06] as const) : ([to - from + 0.06, 0.014, slope] as const);
+      const cap = new THREE.Mesh(metricBox(...size), m.trim);
+      const y = ridgeY - drop / 2 + 0.018;
+      if (isAlongZ) {
+        cap.position.set(d / 2, y, (from + to) / 2);
+        cap.rotation.z = -angle;
+      } else {
+        cap.position.set((from + to) / 2, y, d / 2);
+        cap.rotation.x = angle;
+      }
       cap.castShadow = true;
       roof.add(cap);
     }
-    roof.add(pipe([0, ridgeY + 0.014, z0 - 0.03], [0, ridgeY + 0.014, z1 + 0.03], 0.032, m.trim));
+    const y = ridgeY + 0.014;
+    roof.add(
+      isAlongZ
+        ? pipe([0, y, from - 0.03], [0, y, to + 0.03], 0.032, m.trim)
+        : pipe([from - 0.03, y, 0], [to + 0.03, y, 0], 0.032, m.trim),
+    );
   }
   return roof;
 }
@@ -280,6 +325,45 @@ function buildParapet(config: GarageConfig, m: Materials): THREE.Group {
 
 /* ---------- Wiata, rynny, podłoże ---------- */
 
+interface CarportWall {
+  fill: CarportWallFill;
+  spec: Omit<WallSpec, 'openings'>;
+}
+
+/** Poziome lamele z przerwami, przycięte od góry do połaci dachu. */
+function buildSlatWall({ length, topAt, topStops, position, rotationY }: CarportWall['spec'], m: Materials): THREE.Group {
+  const group = new THREE.Group();
+  group.position.set(...position);
+  group.rotation.y = rotationY;
+  const slat = 0.11;
+  const pitch = 0.16;
+  const clearance = 0.12;
+  const stops = [...topStops].sort((a, b) => a - b);
+  const peak = Math.max(...stops.map(topAt)) - clearance;
+  for (let y = 0.1 + slat / 2, index = 0; y + slat / 2 <= peak; y += pitch, index++) {
+    const needed = y + slat / 2 + clearance;
+    // Górna krawędź jest wypukła, więc lamela zajmuje jeden ciągły odcinek pod dachem.
+    const reach: number[] = [];
+    for (let i = 1; i < stops.length; i++) {
+      const [a, b] = [stops[i - 1]!, stops[i]!];
+      const [ha, hb] = [topAt(a), topAt(b)];
+      if (ha >= needed) reach.push(a);
+      if (hb >= needed) reach.push(b);
+      if (ha >= needed !== hb >= needed) reach.push(a + ((b - a) * (needed - ha)) / (hb - ha));
+    }
+    const from = Math.min(...reach);
+    const to = Math.max(...reach);
+    if (to - from < 0.1) continue;
+    group.add(box([to - from, slat, 0.022], [(from + to) / 2, y, -0.02], m.slat, { uvShift: 0.2 * index }));
+  }
+  const half = length / 2;
+  for (const u of evenly(-half + 0.03, half - 0.03, 1.2)) {
+    const top = topAt(u) - 0.1;
+    group.add(box([0.05, top, 0.03], [u, top / 2, -0.047], m.trim));
+  }
+  return group;
+}
+
 function buildCarport(config: GarageConfig, m: Materials): THREE.Group {
   const carport = new THREE.Group();
   if (config.carportSide === 'none') return carport;
@@ -287,13 +371,18 @@ function buildCarport(config: GarageConfig, m: Materials): THREE.Group {
   const wallX = (side * config.width) / 2;
   const outerX = wallX + side * config.carportWidth;
   const postSize = 0.1;
-  const postX = outerX - side * (postSize / 2 + 0.03);
-  const halfL = config.length / 2 - postSize / 2 - 0.02;
+  const postX = outerX - side * (postSize / 2 + 0.05);
+  const halfL = config.length / 2;
+  const postL = halfL - postSize / 2 - 0.05;
   const nearX = wallX + side * 0.03;
   const height = (x: number, z: number): number => roofHeightAt(config, x, z);
   const beamDrop = 0.055;
+  const isRidgeAcross = config.roofType === 'gableFrontBack';
 
-  for (const z of [-halfL, 0, halfL]) {
+  // Parzysta liczba pól stawia słupek pod kalenicą, gdy ta biegnie nad wiatą w poprzek.
+  const rows = evenly(-postL, 0, 2.6);
+  const postRows = [...rows, ...rows.slice(0, -1).map((z) => -z)].sort((a, b) => a - b);
+  for (const z of postRows) {
     const top = height(postX, z) - 0.09;
     carport.add(box([postSize, top, postSize], [postX, top / 2, z], m.trim));
     carport.add(box([0.22, 0.014, 0.22], [postX, 0.007, z], m.steel));
@@ -306,38 +395,83 @@ function buildCarport(config: GarageConfig, m: Materials): THREE.Group {
       beam([nearX, height(nearX, z) - beamDrop, z], [postX, height(postX, z) - beamDrop, z], 0.06, 0.1, m.trim),
     );
   }
-  carport.add(
-    beam(
-      [postX, height(postX, -halfL) - beamDrop, -halfL - postSize / 2],
-      [postX, height(postX, halfL) - beamDrop, halfL + postSize / 2],
-      0.08,
-      0.1,
-      m.trim,
-    ),
-  );
-  const purlins = config.carportWidth === 3 ? [1 / 3, 2 / 3] : [1 / 2];
-  for (const ratio of purlins) {
-    const x = nearX + (postX - nearX) * ratio;
-    carport.add(beam([x, height(x, -halfL) - 0.024, -halfL], [x, height(x, halfL) - 0.024, halfL], 0.04, 0.04, m.steel));
+
+  /** Belka wzdłuż garażu. Pod kalenicą poprzeczną łamie się na dwie części. */
+  const lengthwise = (x: number, end: number, drop: number, size: readonly [number, number], material: THREE.Material): void => {
+    const stops = isRidgeAcross ? [-end, 0, end] : [-end, end];
+    for (let i = 1; i < stops.length; i++) {
+      const [a, b] = [stops[i - 1]!, stops[i]!];
+      carport.add(beam([x, height(x, a) - drop, a], [x, height(x, b) - drop, b], ...size, material));
+    }
+  };
+  lengthwise(postX, postL + postSize / 2, beamDrop, [0.08, 0.1], m.trim);
+  for (const x of evenly(nearX, postX, 1.05).slice(1, -1)) lengthwise(x, postL, 0.024, [0.04, 0.04], m.steel);
+
+  // Ściany wiaty: przód i tył stoją na przedłużeniu ścian garażu, bok między nimi.
+  const span = config.carportWidth;
+  const cx = (wallX + outerX) / 2;
+  const sideLength = config.length - 2 * WALL;
+  const walls: readonly CarportWall[] = [
+    {
+      fill: config.carportFrontWall,
+      spec: {
+        length: span,
+        topAt: (u) => height(cx + u, halfL),
+        topStops: [span / 2, -span / 2],
+        position: [cx, 0, halfL],
+        rotationY: 0,
+      },
+    },
+    {
+      fill: config.carportBackWall,
+      spec: {
+        length: span,
+        topAt: (u) => height(cx - u, -halfL),
+        topStops: [span / 2, -span / 2],
+        position: [cx, 0, -halfL],
+        rotationY: Math.PI,
+      },
+    },
+    {
+      fill: config.carportSideWall,
+      spec: {
+        length: sideLength,
+        topAt: (u) => height(outerX, -side * u),
+        topStops: isRidgeAcross ? [sideLength / 2, 0, -sideLength / 2] : [sideLength / 2, -sideLength / 2],
+        position: [outerX, 0, 0],
+        rotationY: (side * Math.PI) / 2,
+      },
+    },
+  ];
+  for (const { fill, spec } of walls) {
+    if (fill === 'solid') carport.add(buildWall({ ...spec, openings: [] }, m));
+    if (fill === 'slats') carport.add(buildSlatWall(spec, m));
   }
 
-  if (config.carportBackWall) {
-    const inner = wallX + side * 0.05;
-    const outer = postX - side * (postSize / 2);
-    const span = Math.abs(outer - inner);
-    const cx = (inner + outer) / 2;
-    const limit = Math.min(height(inner, -halfL), height(outer, -halfL)) - 0.14;
-    const slat = 0.11;
-    const pitch = 0.16;
-    let index = 0;
-    for (let y = 0.12 + slat / 2; y + slat / 2 <= limit; y += pitch) {
-      carport.add(box([span, slat, 0.022], [cx, y, -halfL], m.slat, { uvShift: 0.2 * index++ }));
-    }
-    for (const x of [inner + side * 0.025, cx]) {
-      carport.add(box([0.05, limit, 0.03], [x, limit / 2, -halfL - 0.028], m.trim));
-    }
+  // Kątownik zamyka zewnętrzny narożnik, gdy schodzi się w nim pełna blacha.
+  for (const [sz, fill] of [
+    [1, config.carportFrontWall],
+    [-1, config.carportBackWall],
+  ] as const) {
+    if (fill === 'solid' || config.carportSideWall === 'solid') addCorner(carport, config, outerX, side, sz, m);
   }
   return carport;
+}
+
+/** Narożnik z dwóch pasów blachy tworzących kątownik. `sx` i `sz` wskazują na zewnątrz. */
+function addCorner(group: THREE.Group, config: GarageConfig, x: number, sx: number, sz: number, m: Materials): void {
+  const flange = 0.11;
+  const z = (sz * config.length) / 2;
+  const top = Math.min(
+    roofHeightAt(config, x, z),
+    roofHeightAt(config, x + sx * SKIN, z),
+    roofHeightAt(config, x + sx * SKIN, z - sz * flange),
+    roofHeightAt(config, x - sx * flange, z + sz * SKIN),
+  );
+  group.add(
+    box([flange + SKIN, top, SKIN], [x + sx * (SKIN - (flange + SKIN) / 2), top / 2, z + sz * (SKIN / 2)], m.trim),
+    box([SKIN, top, flange], [x + sx * (SKIN / 2), top / 2, z - sz * (flange / 2)], m.trim),
+  );
 }
 
 function buildGutters(config: GarageConfig, m: Materials): THREE.Group {
@@ -375,30 +509,49 @@ function buildGutters(config: GarageConfig, m: Materials): THREE.Group {
     }
   };
 
+  /** Rynna na okapie bocznym. Rura schodzi przy tylnym narożniku. */
   const alongLength = (side: -1 | 1): void => {
     const wallX = side === -1 ? xMin : xMax;
     const edgeX = wallX + side * over.x;
     const x = edgeX + side * (0.028 + radius);
     const y = roofHeightAt(config, edgeX, 0) - 0.01;
     channel([x, y, zMin - over.back], [x, y, zMax + over.front]);
-    const isCarportSide = config.carportSide === (side === -1 ? 'left' : 'right');
-    const pipeX = isCarportSide ? wallX + side * 0.02 : wallX + side * 0.055;
+    const isOpenCarport = config.carportSide === (side === -1 ? 'left' : 'right') && config.carportSideWall === 'open';
+    const pipeX = isOpenCarport ? wallX + side * 0.02 : wallX + side * 0.055;
     downpipe([x, y, zMin + 0.12], [pipeX, zMin + 0.12]);
   };
-
-  if (config.roofType === 'gable') {
-    alongLength(-1);
-    alongLength(1);
-  } else if (config.roofType === 'right') {
-    alongLength(1);
-  } else {
+  /**
+   * Rynna na okapie przednim albo tylnym. Rura schodzi 8 cm od narożnika garażu,
+   * czyli zawsze poza bramą i oknami, które zaczynają się 25 cm od narożnika.
+   */
+  const alongWidth = (side: -1 | 1): void => {
     const isHidden = config.roofType === 'hidden';
-    const z = isHidden ? zMin - 0.055 - radius : zMin - over.back - 0.028 - radius;
-    const y = isHidden ? config.wallHeight - 0.07 : roofHeightAt(config, 0, zMin - over.back) - 0.01;
-    channel([xMin, y, z], [xMax, y, z]);
-    const pipeX = config.carportSide === 'left' ? config.width / 2 - 0.2 : -config.width / 2 + 0.2;
-    downpipe([pipeX, y, z], [pipeX, zMin - 0.055]);
-  }
+    const wallZ = side === 1 ? zMax : zMin;
+    const edgeZ = wallZ + side * (side === 1 ? over.front : over.back);
+    const z = isHidden ? wallZ + side * (0.055 + radius) : edgeZ + side * (0.028 + radius);
+    const y = isHidden ? config.wallHeight - 0.07 : roofHeightAt(config, 0, edgeZ) - 0.01;
+    channel([xMin - over.x, y, z], [xMax + over.x, y, z]);
+    const pipeX = (config.carportSide === 'left' ? 1 : -1) * (config.width / 2 - 0.08);
+    downpipe([pipeX, y, z], [pipeX, wallZ + side * 0.055]);
+  };
+
+  // Rynny wiszą na najniższym okapie, a przy dachu dwuspadowym na obu.
+  const byRoof: Record<GarageConfig['roofType'], () => void> = {
+    gable: () => {
+      alongLength(-1);
+      alongLength(1);
+    },
+    gableFrontBack: () => {
+      alongWidth(-1);
+      alongWidth(1);
+    },
+    front: () => alongWidth(1),
+    rear: () => alongWidth(-1),
+    hidden: () => alongWidth(-1),
+    right: () => alongLength(1),
+    left: () => alongLength(-1),
+  };
+  byRoof[config.roofType]();
   return gutters;
 }
 
@@ -440,117 +593,85 @@ function buildGround(config: GarageConfig): THREE.Group {
 
 export function buildGarage(config: GarageConfig, options: BuildOptions = {}): GarageModel {
   const { openProgress = 0, hideRoof = false, showCar = false, hideGround = false } = options;
-  const { width, length, gateWidth, gateHeight, wallHeight } = config;
+  const { width, length, wallHeight, roofType } = config;
   const group = new THREE.Group();
   const m = createMaterials(config);
+  const finishes = createFinishMaterials(config);
   const halfW = width / 2;
   const halfL = length / 2;
-  const isHidden = config.roofType === 'hidden';
+  const isHidden = roofType === 'hidden';
   const wallTop = (x: number, z: number): number =>
     isHidden ? wallHeight + PARAPET_RISE - 0.01 : roofHeightAt(config, x, z);
   // Od strony wiaty ściana kończy się pod dachem, bo attyka biegnie wtedy po obrysie całości.
   const sideTop = (side: 'left' | 'right', x: number, z: number): number =>
     config.carportSide === side ? roofHeightAt(config, x, z) : wallTop(x, z);
-  const frontStops = config.roofType === 'gable' ? [halfW, 0, -halfW] : [halfW, -halfW];
-
-  const openingsOf = (wall: WallSide): Pick<WallSpec, 'notches' | 'windows'> => {
-    const openings = getWallOpenings(config, wall);
-    return {
-      notches: openings.filter((o) => o.kind === 'door'),
-      windows: openings.filter((o) => o.kind === 'window'),
-    };
-  };
-  const gateCenters = getGateCenters(config);
-  const front = buildWall(
-    {
-      length: width,
-      topAt: (u) => wallTop(u, halfL),
-      topStops: frontStops,
-      position: [0, 0, halfL],
-      rotationY: 0,
-      notches: gateCenters.map((center) => ({ center, width: gateWidth, height: gateHeight })),
-      windows: [],
-    },
-    m,
-  );
-  group.add(front);
+  /** Górna krawędź od prawej do lewej. Ściana szczytowa ma dodatkowe załamanie w kalenicy. */
+  const stops = (half: number, isGableEnd: boolean): number[] => (isGableEnd ? [half, 0, -half] : [half, -half]);
+  const widthStops = stops(halfW, roofType === 'gable');
 
   // Ściany boczne stoją między frontem a tyłem, więc naroża nie nakładają się na siebie.
   const sideLength = length - 2 * WALL;
-  const walls: Record<WallSide, THREE.Group> = {
-    right: buildWall(
-      {
-        length: sideLength,
-        topAt: (u) => sideTop('right', halfW, -u),
-        topStops: [sideLength / 2, -sideLength / 2],
-        position: [halfW, 0, 0],
-        rotationY: Math.PI / 2,
-        ...openingsOf('right'),
-      },
-      m,
-    ),
-    left: buildWall(
-      {
-        length: sideLength,
-        topAt: (u) => sideTop('left', -halfW, u),
-        topStops: [sideLength / 2, -sideLength / 2],
-        position: [-halfW, 0, 0],
-        rotationY: -Math.PI / 2,
-        ...openingsOf('left'),
-      },
-      m,
-    ),
-    back: buildWall(
-      {
-        length: width,
-        topAt: (u) => wallTop(-u, -halfL),
-        topStops: frontStops,
-        position: [0, 0, -halfL],
-        rotationY: Math.PI,
-        ...openingsOf('back'),
-      },
-      m,
-    ),
+  const sideStops = stops(sideLength / 2, roofType === 'gableFrontBack');
+  const specs: Record<AllWallSide, Omit<WallSpec, 'openings'>> = {
+    front: {
+      length: width,
+      topAt: (u) => wallTop(u, halfL),
+      topStops: widthStops,
+      position: [0, 0, halfL],
+      rotationY: 0,
+    },
+    back: {
+      length: width,
+      topAt: (u) => wallTop(-u, -halfL),
+      topStops: widthStops,
+      position: [0, 0, -halfL],
+      rotationY: Math.PI,
+    },
+    right: {
+      length: sideLength,
+      topAt: (u) => sideTop('right', halfW, -u),
+      topStops: sideStops,
+      position: [halfW, 0, 0],
+      rotationY: Math.PI / 2,
+    },
+    left: {
+      length: sideLength,
+      topAt: (u) => sideTop('left', -halfW, u),
+      topStops: sideStops,
+      position: [-halfW, 0, 0],
+      rotationY: -Math.PI / 2,
+    },
   };
-  for (const side of ['left', 'right', 'back'] as const) {
-    const wall = walls[side];
-    for (const opening of getWallOpenings(config, side)) {
-      if (opening.kind === 'door') addSideDoor(wall, opening, m);
-      else addWindow(wall, opening, config, m);
-    }
+  const makeWall = (side: AllWallSide): THREE.Group => {
+    const wall = buildWall({ ...specs[side], openings: getWallOpenings(config, side) }, m);
     group.add(wall);
-  }
+    return wall;
+  };
+  const walls: Record<AllWallSide, THREE.Group> = {
+    front: makeWall('front'),
+    back: makeWall('back'),
+    left: makeWall('left'),
+    right: makeWall('right'),
+  };
 
-  // Narożniki: dwa pasy blachy tworzące kątownik.
-  const flange = 0.11;
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      const top = Math.min(
-        roofHeightAt(config, sx * halfW, sz * halfL),
-        roofHeightAt(config, sx * (halfW + SKIN), sz * (halfL - flange)),
-      );
-      group.add(
-        box([flange + SKIN, top, SKIN], [sx * (halfW + SKIN - (flange + SKIN) / 2), top / 2, sz * (halfL + SKIN / 2)], m.trim),
-        box([SKIN, top, flange], [sx * (halfW + SKIN / 2), top / 2, sz * (halfL - flange / 2)], m.trim),
-      );
-    }
+  for (const opening of config.openings) {
+    const wall = walls[opening.wall];
+    const center = openingCenter(config, opening);
+    if (opening.kind === 'door') addDoor(wall, opening, center, finishes.leaf(opening.finish ?? config.wallFinish), m);
+    else addWindow(wall, opening, center, finishes.frame(opening.frameColor ?? 'anthracite'), m);
   }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) addCorner(group, config, sx * halfW, sx, sz, m);
 
-  // Bramy.
-  const gateSetters = gateCenters.map((center): GateSetter => {
-    addGateFrame(front, center, gateWidth, gateHeight, m);
-    const build = {
-      sectional: buildSectionalGate,
-      upAndOver: buildUpAndOverGate,
-      doubleLeaf: buildDoubleLeafGate,
-    }[config.gateType];
-    const clearance = config.gateType === 'sectional' ? 0.03 : 0;
-    const [gate, set] = build(gateWidth + clearance, gateHeight, m);
+  const gateSetters = config.gates.map((item): GateSetter => {
+    const { front } = walls;
+    const center = gateCenter(config, item);
+    addGateFrame(front, center, item.width, item.height, m);
+    const [gate, set] = buildGate(item, finishes.leaf(item.finish), m);
     gate.position.x = center;
     front.add(gate);
-    if (config.hasAutomation) {
-      const y = gateHeight + 0.02;
-      const railLength = Math.min(length - 0.6, gateHeight + 0.7);
+    if (item.hasAutomation) {
+      const y = item.height + 0.02;
+      const railLength = Math.min(length - 0.6, item.height + 0.7);
       front.add(
         box([0.035, 0.03, railLength], [center, y, -WALL - 0.1 - railLength / 2], m.steel),
         box([0.2, 0.11, 0.34], [center, y - 0.05, -WALL - 0.1 - railLength], m.rubber),

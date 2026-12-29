@@ -7,6 +7,8 @@ export interface SceneKit {
   scene: THREE.Scene;
   /** Przelicza mapę cieni przy najbliższym renderze. Wywołaj po zmianie geometrii, nie po ruchu kamery. */
   updateShadows(): void;
+  /** Dopasowuje zasięg cieni do garażu. `reach` to odległość najdalszego narożnika od środka sceny. */
+  fitShadows(reach: number): void;
   dispose(): void;
 }
 
@@ -67,11 +69,20 @@ export function createSceneKit(container: HTMLElement, withBackdrop: boolean): S
     renderer.shadowMap.needsUpdate = true;
   };
   updateShadows();
+  const fitShadows = (reach: number): void => {
+    const extent = Math.min(16, Math.max(9, reach + 2.5));
+    const { camera } = sun.shadow;
+    camera.left = camera.bottom = -extent;
+    camera.right = camera.top = extent;
+    camera.updateProjectionMatrix();
+    updateShadows();
+  };
 
   return {
     renderer,
     scene,
     updateShadows,
+    fitShadows,
     dispose: () => {
       environment.dispose();
       sun.shadow.dispose();

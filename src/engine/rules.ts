@@ -1,138 +1,241 @@
 import { formatMeters } from './format';
 import {
+  CORNER_MARGIN,
+  DOOR_WIDTHS,
+  EPS,
+  LIMITS,
+  MAX_DOORS,
+  MAX_GATES,
+  MAX_WINDOWS,
   MIN_CARPORT_CLEARANCE,
-  MIN_GATE_HEIGHT,
-  MIN_GATE_WIDTH,
-  MIN_TWO_GATES_WIDTH,
-  SHARED_WALL_MIN_LENGTH,
   carportEdgeHeight,
+  freeGateWidth,
+  maxDoorHeight,
+  maxGateCount,
   maxGateHeight,
-  maxGateWidth,
   round2,
+  toCm,
   wallLength,
 } from './geometry';
-import { FINISH_CATALOG, WALL_HEIGHTS, WALL_LABELS } from './types';
-import type { GarageConfig, ValidationIssue, WallSide } from './types';
+import { WALL_ORDER, findSlot, shrinkGates, sizeOfWindow, spreadGates, wallBlocks } from './layout';
+import { FINISH_CATALOG, WALL_HEIGHTS, WALL_NAMES } from './types';
+import type { AllWallSide, GarageConfig, GateItem, OpeningItem, ValidationIssue } from './types';
 
 export interface ValidationResult {
   config: GarageConfig;
   issues: ValidationIssue[];
 }
 
-function clampToStep(value: number, min: number, max: number, step: number): number {
+interface Range {
+  min: number;
+  max: number;
+  step: number;
+}
+
+function clampToStep(value: number, { min, max, step }: Range): number {
   const safe = Number.isFinite(value) ? value : min;
   return round2(Math.min(max, Math.max(min, Math.round(safe / step) * step)));
 }
 
-function nearestWallHeight(value: number): number {
-  return WALL_HEIGHTS.reduce((best, h) => (Math.abs(h - value) < Math.abs(best - value) ? h : best));
+function nearest(value: number, options: readonly number[]): number {
+  return options.reduce((best, option) => (Math.abs(option - value) < Math.abs(best - value) ? option : best));
 }
 
-const wallName = (wall: WallSide): string => WALL_LABELS[wall].toLowerCase();
+/** Każdy element musi mieć własny identyfikator, bo po nim panel znajduje bramę albo okno. */
+function withUniqueIds<T extends { id: string }>(items: readonly T[], prefix: string): T[] {
+  const used = new Set<string>();
+  return items.map((item) => {
+    let id = item.id;
+    for (let index = 1; !id || used.has(id); index++) {
+      const candidate = `${prefix}${index}`;
+      if (!items.some((other) => other.id === candidate)) id = candidate;
+    }
+    used.add(id);
+    return id === item.id ? item : { ...item, id };
+  });
+}
 
-/** Przy dachu dwuspadowym połać wiaty opada, więc niski garaż dałby wiatę bez przejazdu. */
+/**
+ * Połać wiaty opada razem z dachem, więc stromy szczyt dałby wiatę bez przejazdu.
+ * Najpierw obniżamy szczyt, a dopiero gdy to nie wystarcza, podnosimy ściany.
+ */
 function ensureCarportClearance(config: GarageConfig, issues: ValidationIssue[]): void {
-  if (carportEdgeHeight(config) >= MIN_CARPORT_CLEARANCE) return;
+  if (carportEdgeHeight(config) >= MIN_CARPORT_CLEARANCE - EPS) return;
+  const { min, step } = LIMITS.gableRise;
+  const rises: number[] = [];
+  for (let rise = config.gableRise; rise >= min - EPS; rise = round2(rise - step)) rises.push(rise);
 
-  const widths = config.carportWidth === 3 ? ([3, 2] as const) : ([2] as const);
-  for (const carportWidth of widths) {
-    const wallHeight = WALL_HEIGHTS.find(
-      (h) =>
-        h >= config.wallHeight &&
-        carportEdgeHeight({ ...config, carportWidth, wallHeight: h }) >= MIN_CARPORT_CLEARANCE,
-    );
-    if (wallHeight === undefined) continue;
-    const changes: string[] = [];
-    if (carportWidth !== config.carportWidth) changes.push(`zwęziliśmy wiatę do ${carportWidth} m`);
-    if (wallHeight !== config.wallHeight) changes.push(`podnieśliśmy ściany do ${formatMeters(wallHeight, 2)}`);
-    config.carportWidth = carportWidth;
-    config.wallHeight = wallHeight;
-    issues.push({
-      code: 'carport-clearance',
-      severity: 'warning',
-      field: 'carportWidth',
-      message: `Połać dachu nad wiatą schodziłaby za nisko, dlatego ${changes.join(' i ')}.`,
-    });
-    return;
+  for (const wallHeight of WALL_HEIGHTS.filter((height) => height >= config.wallHeight)) {
+    for (const gableRise of rises) {
+      if (carportEdgeHeight({ ...config, wallHeight, gableRise }) < MIN_CARPORT_CLEARANCE - EPS) continue;
+      const changes: string[] = [];
+      if (gableRise !== config.gableRise) changes.push(`szczyt ma teraz ${formatMeters(gableRise, 2)}`);
+      if (wallHeight !== config.wallHeight) changes.push(`ściany mają teraz ${formatMeters(wallHeight, 2)}`);
+      config.gableRise = gableRise;
+      config.wallHeight = wallHeight;
+      issues.push({
+        code: 'carport-clearance',
+        severity: 'warning',
+        field: 'carportWidth',
+        message: `Dach nad wiatą schodziłby za nisko, dlatego ${changes.join(', a ')}.`,
+      });
+      return;
+    }
   }
 }
 
 function normalizeGates(config: GarageConfig, issues: ValidationIssue[]): void {
-  if (config.gateCount === 2 && config.width < MIN_TWO_GATES_WIDTH) {
-    config.gateCount = 1;
-    issues.push({
-      code: 'two-gates-width',
-      severity: 'warning',
-      field: 'gateCount',
-      message: `Dwie bramy wymagają szerokości co najmniej ${formatMeters(MIN_TWO_GATES_WIDTH)}. Ustawiliśmy jedną bramę.`,
-    });
+  const warn = (code: string, message: string): void => {
+    issues.push({ code, severity: 'warning', field: 'gates', message });
+  };
+  const inform = (code: string, message: string): void => {
+    issues.push({ code, severity: 'info', field: 'gates', message });
+  };
+  const source = config.gates.length > 0 ? config.gates : [createDefaultGate(config)];
+  if (config.gates.length === 0) warn('gate-required', 'Garaż musi mieć co najmniej jedną bramę.');
+
+  const limit = maxGateCount(config.width);
+  if (source.length > limit) {
+    warn(
+      'gate-count',
+      limit === MAX_GATES
+        ? `Garaż może mieć najwyżej ${MAX_GATES} bramy.`
+        : `Przy szerokości ${formatMeters(config.width)} zmieści się najwyżej ${limit === 1 ? '1 brama' : `${limit} bramy`}.`,
+    );
   }
 
-  config.gateHeight = round2(Math.max(MIN_GATE_HEIGHT, config.gateHeight));
   const heightLimit = maxGateHeight(config.wallHeight);
-  if (config.gateHeight > heightLimit) {
-    config.gateHeight = heightLimit;
-    issues.push({
-      code: 'gate-height',
-      severity: 'warning',
-      field: 'gateHeight',
-      message: `Brama musi zmieścić się pod nadprożem. Obniżyliśmy ją do ${formatMeters(heightLimit, 2)}.`,
-    });
+  let isLowered = false;
+  let gates = withUniqueIds(source.slice(0, limit), 'g').map((gate): GateItem => {
+    const next: GateItem = {
+      ...gate,
+      width: clampToStep(gate.width, LIMITS.gateWidth),
+      height: clampToStep(gate.height, LIMITS.gateHeight),
+      offsetM: Number.isFinite(gate.offsetM) ? round2(gate.offsetM) : CORNER_MARGIN,
+    };
+    if (next.height > heightLimit + EPS) {
+      next.height = heightLimit;
+      isLowered = true;
+    }
+    if (next.hasWicket && next.type === 'sectional') {
+      next.hasWicket = false;
+      inform('gate-wicket', 'Furtkę montujemy tylko w bramie uchylnej i dwuskrzydłowej. Wyłączyliśmy ją.');
+    }
+    if (next.hasGlazing && next.type !== 'sectional') {
+      next.hasGlazing = false;
+      inform('gate-glazing', 'Okienka montujemy tylko w bramie segmentowej. Wyłączyliśmy je.');
+    }
+    return next;
+  });
+  if (isLowered) {
+    warn('gate-height', `Brama musi zmieścić się pod nadprożem. Obniżyliśmy ją do ${formatMeters(heightLimit)}.`);
   }
 
-  config.gateWidth = round2(Math.max(MIN_GATE_WIDTH, config.gateWidth));
-  const widthLimit = maxGateWidth(config.width, config.gateCount);
-  if (config.gateWidth > widthLimit) {
-    config.gateWidth = widthLimit;
-    issues.push({
-      code: 'gate-width',
-      severity: 'warning',
-      field: 'gateWidth',
-      message: `Przy szerokości garażu ${formatMeters(config.width)} brama może mieć najwyżej ${formatMeters(widthLimit)}. Skorygowaliśmy wymiar.`,
-    });
+  const total = gates.reduce((sum, gate) => sum + gate.width, 0);
+  if (total > freeGateWidth(config.width, gates.length) + EPS) {
+    gates = shrinkGates(gates, config.width);
+    warn('gate-width', `Przy szerokości garażu ${formatMeters(config.width)} bramy były za szerokie. Zwęziliśmy je.`);
   }
+
+  const placed = spreadGates(gates, config.width);
+  if (placed.some((gate, i) => Math.abs(gate.offsetM - gates[i]!.offsetM) > EPS)) {
+    warn(
+      'gate-position',
+      `Przesunęliśmy bramę. Od narożnika i sąsiedniej bramy musi zostać co najmniej ${toCm(CORNER_MARGIN)} cm.`,
+    );
+  }
+  config.gates = placed;
+}
+
+function createDefaultGate(config: GarageConfig): GateItem {
+  const width = Math.min(2.5, freeGateWidth(config.width, 1));
+  return {
+    id: 'g1',
+    type: 'upAndOver',
+    width,
+    height: LIMITS.gateHeight.min,
+    offsetM: round2((config.width - width) / 2),
+    finish: config.wallFinish,
+    hasAutomation: false,
+    hasWicket: false,
+    hasGlazing: false,
+  };
+}
+
+/** Uzupełnia pola właściwe dla rodzaju otworu i usuwa pozostałe. */
+function cleanOpening(opening: OpeningItem, config: GarageConfig): OpeningItem {
+  const { id, kind, wall } = opening;
+  const offsetM = Number.isFinite(opening.offsetM) ? round2(opening.offsetM) : CORNER_MARGIN;
+  if (kind === 'door') {
+    return {
+      id,
+      kind,
+      wall,
+      offsetM,
+      width: nearest(opening.width, DOOR_WIDTHS),
+      height: clampToStep(opening.height, LIMITS.doorHeight),
+      bottom: 0,
+      hinge: opening.hinge ?? 'left',
+      finish: opening.finish ?? config.wallFinish,
+    };
+  }
+  const windowVariant = opening.windowVariant ?? 'tilt80x60';
+  return { id, kind, wall, offsetM, ...sizeOfWindow(windowVariant), windowVariant, frameColor: opening.frameColor ?? 'anthracite' };
 }
 
 function normalizeOpenings(config: GarageConfig, issues: ValidationIssue[]): void {
-  const side = config.carportSide;
-  if (side !== 'none') {
-    const opposite: WallSide = side === 'left' ? 'right' : 'left';
-    if (config.hasSideDoor && config.sideDoorWall === side) {
-      config.sideDoorWall = opposite;
-      issues.push({
-        code: 'door-carport',
-        severity: 'warning',
-        field: 'sideDoorWall',
-        message: `Drzwi kolidowały z wiatą. Nowe miejsce: ściana ${wallName(opposite)}.`,
-      });
-    }
-    if (config.hasWindow && config.windowWall === side) {
-      const doorOnOpposite = config.hasSideDoor && config.sideDoorWall === opposite;
-      const target: WallSide = doorOnOpposite ? 'back' : opposite;
-      config.windowWall = target;
-      issues.push({
-        code: 'window-carport',
-        severity: 'warning',
-        field: 'windowWall',
-        message: `Okno kolidowało z wiatą. Nowe miejsce: ściana ${wallName(target)}.`,
-      });
-    }
-  }
+  const warn = (code: string, message: string): void => {
+    issues.push({ code, severity: 'warning', field: 'openings', message });
+  };
+  const counts = { door: 0, window: 0 };
+  const limits = { door: MAX_DOORS, window: MAX_WINDOWS };
+  const kept: OpeningItem[] = [];
+  let isOverLimit = false;
+  const doorLimit = maxDoorHeight(config.wallHeight);
 
-  const sameWall = config.hasSideDoor && config.hasWindow && config.sideDoorWall === config.windowWall;
-  if (sameWall && wallLength(config, config.windowWall) < SHARED_WALL_MIN_LENGTH) {
-    const candidates: WallSide[] = ['back', 'right', 'left'];
-    const target = candidates.find((wall) => wall !== config.sideDoorWall && wall !== side);
-    if (target) {
-      config.windowWall = target;
-      issues.push({
-        code: 'door-window-collision',
-        severity: 'warning',
-        field: 'windowWall',
-        message: `Drzwi i okno nie mieszczą się na jednej ścianie. Nowe miejsce okna: ściana ${wallName(target)}.`,
-      });
+  for (const raw of withUniqueIds(config.openings, 'o')) {
+    if (counts[raw.kind] >= limits[raw.kind]) {
+      isOverLimit = true;
+      continue;
     }
+    const opening = cleanOpening(raw, config);
+    const name = `${opening.kind === 'door' ? 'Drzwi' : 'Okno'} ${counts[opening.kind] + 1}`;
+    if (opening.kind === 'door' && opening.height > doorLimit + EPS) {
+      opening.height = doorLimit;
+      warn('door-height', `${name}: obniżyliśmy skrzydło do ${formatMeters(doorLimit)}, żeby zmieściło się pod dachem.`);
+    }
+
+    const slotOn = (wall: AllWallSide): number | null =>
+      findSlot(wallLength(config, wall), opening.width, opening.offsetM, wallBlocks(config.gates, kept, wall));
+    const own = slotOn(opening.wall);
+    if (own !== null) {
+      if (Math.abs(own - opening.offsetM) > EPS) {
+        warn(
+          'opening-position',
+          `${name}: nowa pozycja to ${toCm(own)} cm od lewego narożnika. Poprzednie miejsce było zajęte albo za blisko narożnika.`,
+        );
+        opening.offsetM = own;
+      }
+    } else {
+      const target = WALL_ORDER.find((wall) => wall !== opening.wall && slotOn(wall) !== null);
+      if (!target) {
+        warn('opening-removed', `${name}: na żadnej ścianie nie ma już miejsca, dlatego usunęliśmy ten element.`);
+        continue;
+      }
+      warn(
+        'opening-wall',
+        `${name}: ściana ${WALL_NAMES[opening.wall]} jest pełna. Nowe miejsce to ściana ${WALL_NAMES[target]}.`,
+      );
+      opening.offsetM = slotOn(target)!;
+      opening.wall = target;
+    }
+    counts[opening.kind]++;
+    kept.push(opening);
   }
+  if (isOverLimit) {
+    warn('opening-limit', `Garaż może mieć najwyżej ${MAX_DOORS} drzwi i ${MAX_WINDOWS} okien. Pominęliśmy nadmiarowe.`);
+  }
+  config.openings = kept;
 }
 
 function normalizeHiddenRoof(config: GarageConfig, issues: ValidationIssue[]): void {
@@ -171,12 +274,14 @@ export function validateAndNormalizeConfig(input: GarageConfig): ValidationResul
   const issues: ValidationIssue[] = [];
   const config: GarageConfig = {
     ...input,
-    width: clampToStep(input.width, 3, 9, 0.5),
-    length: clampToStep(input.length, 4, 8, 0.5),
-    wallHeight: nearestWallHeight(input.wallHeight),
+    width: clampToStep(input.width, LIMITS.width),
+    length: clampToStep(input.length, LIMITS.length),
+    wallHeight: nearest(input.wallHeight, WALL_HEIGHTS),
+    gableRise: clampToStep(input.gableRise, LIMITS.gableRise),
   };
 
   // Kolejność ma znaczenie: wiata może podnieść ściany, a od nich zależy wysokość bramy.
+  // Bramy mają pierwszeństwo na froncie, więc drzwi i okna układamy po nich.
   ensureCarportClearance(config, issues);
   normalizeGates(config, issues);
   normalizeOpenings(config, issues);

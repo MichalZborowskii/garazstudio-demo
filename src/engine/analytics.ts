@@ -45,15 +45,16 @@ async function sha256(value: string): Promise<string | null> {
 export interface EnhancedConversionPayload {
   event: 'generate_lead';
   transaction_id: string;
-  value: number;
-  currency: 'PLN';
+  /** Brak wartości, gdy producent ukrywa ceny. Warstwę danych widzi każdy odwiedzający. */
+  value?: number;
+  currency?: 'PLN';
   user_data: { sha256_email_address: string | null; sha256_phone_number: string | null };
 }
 
 /** Do warstwy danych trafiają tylko skróty SHA-256, nigdy jawny e-mail ani telefon. */
 export async function buildEnhancedConversion(
   lead: LeadPayload,
-  leadValue: number,
+  leadValue: number | null,
 ): Promise<EnhancedConversionPayload> {
   const [email, phone] = await Promise.all([
     sha256(lead.contact.email.trim().toLowerCase()),
@@ -62,8 +63,7 @@ export async function buildEnhancedConversion(
   return {
     event: 'generate_lead',
     transaction_id: lead.lead_id,
-    value: leadValue,
-    currency: 'PLN',
+    ...(leadValue === null ? {} : { value: leadValue, currency: 'PLN' as const }),
     user_data: { sha256_email_address: email, sha256_phone_number: phone },
   };
 }

@@ -18,15 +18,15 @@ const PLANS: readonly Plan[] = [
     name: 'Start',
     price: '299 zł netto / mies.',
     audience: 'Dla firm startujących z własnym konfiguratorem 3D.',
-    setup: 'Wdrożenie z cennikiem: 990 zł netto (jednorazowo)',
+    setup: 'Wdrożenie z cennikiem: 690 zł netto (jednorazowo)',
     features: [
-      'Konfigurator 3D (wymiary 3-9 x 4-8 m, 4 dachy, bramy, RAL i drewno)',
+      'Pełny konfigurator 3D (7 dachów, wymiary 3-12 x 3-10 m, 16 kolorów, 1-3 bramy)',
+      'Swobodne okna i drzwi na wszystkich 4 ścianach z pozycją w cm i kontrolą kolizji',
       'Przymiarka 3D na zdjęciu działki klienta (100% w przeglądarce)',
-      'Wtyczka WordPress ([garazstudio]) lub osadzenie HTML bez iframe',
-      'Tryb ceny: dokładna kwota, widełki albo samo zapytanie',
-      'Kompletne zapytania na e-mail i karta PDF dla klienta',
-      'Hosting zasobów 3D i aktualizacje zgodności z przeglądarkami',
-      '1 aktualizacja cennika na kwartał w cenie',
+      'Rzut techniczny 2D z wymiarami otworów i link odtwarzający projekt',
+      'Gotowa wtyczka WordPress .zip ([garazstudio]) lub osadzenie HTML bez iframe',
+      'Wysyłka zapytań na e-mail ze zrzutem 3D i czysta karta PDF do druku',
+      '1 aktualizacja cennika na kwartał i wsparcie zgodności przeglądarek w cenie',
     ],
     cta: 'Wybieram pakiet Start',
   },
@@ -35,15 +35,15 @@ const PLANS: readonly Plan[] = [
     name: 'Pro + Analityka Ads',
     price: '499 zł netto / mies.',
     audience: 'Dla producentów z pełną ofertą wiat i kampaniami Ads.',
-    setup: 'Wdrożenie cennika i pomiaru: 1 490 zł netto (jednorazowo)',
+    setup: 'Wdrożenie cennika i pomiaru: 1 190 zł netto (jednorazowo)',
     features: [
-      'Wszystko z pakietu Start',
-      'Wiaty boczne, ścianki ażurowe, drzwi, okna, rynny, filc i PV',
-      'Pomiar GA4, Google Ads (Enhanced Conversions) i Meta Pixel',
-      'Wysyłka leadów przez webhook do CRM lub Arkuszy Google',
-      'Opcjonalna weryfikacja numeru klienta kodem SMS',
-      'Do 2 zmian cennika lub opcji w miesiącu w cenie',
-      'Priorytetowe wsparcie techniczne w sezonie',
+      'Wszystko z pakietu Start (z własnym logo i kolorystyką firmy)',
+      'Wiaty boczne 2-4 m z niezależną zabudową 3 ścian (ażur lub pełna blacha)',
+      'Blacha na rąbek stojący, furtki w bramach i przeszklenia segmentowe',
+      'Pomiar GA4, Google Ads (Enhanced Conversions SHA-256) i Meta Pixel',
+      'Wysyłka leadów webhookiem do CRM, Make lub Arkuszy Google',
+      'Ukryty cennik po stronie serwera WordPress (brak stawek w kodzie strony)',
+      'Do 2 zmian cennika lub opcji w miesiącu i priorytetowe wsparcie w sezonie',
     ],
     cta: 'Wybieram pakiet Pro',
     tag: 'POLECANY POD REKLAMY',
@@ -95,8 +95,8 @@ export function PricingSection({ onSelect }: PricingSectionProps) {
           </button>
         </div>
         <p className="hint pricing-note">
-          Podane kwoty są cenami netto (należy doliczyć VAT). Koszt wysyłki kodów SMS rozliczany jest osobno według
-          operatora bramki.
+          Podane kwoty są cenami netto (należy doliczyć VAT). Osadzenie HTML poza WordPressem wymaga adresu, który
+          odbiera zapytania, np. webhooka CRM.
         </p>
       </div>
     </section>

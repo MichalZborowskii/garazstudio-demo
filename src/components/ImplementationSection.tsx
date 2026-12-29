@@ -3,9 +3,13 @@ import { Tabs } from './ui';
 
 const POINTS: readonly { title: string; code?: string; text: string }[] = [
   {
-    title: 'Wtyczka WordPress',
+    title: 'Wtyczka WordPress .zip',
     code: '[garazstudio]',
-    text: 'Wklejasz shortcode na dowolnej podstronie w Elementorze, Gutenbergu, Divi lub Bricks.',
+    text: 'Wgrywasz garazstudio-wp.zip w kokpicie i wklejasz shortcode w Elementorze, Gutenbergu, Divi lub Bricks.',
+  },
+  {
+    title: 'Zero konfliktów z motywem',
+    text: 'Konfigurator działa w Shadow DOM. Style motywu nie zmieniają jego przycisków, a jego style nie ruszają Twojej strony.',
   },
   {
     title: 'Zero iframe, pełny pomiar reklam',
@@ -13,11 +17,11 @@ const POINTS: readonly { title: string; code?: string; text: string }[] = [
   },
   {
     title: 'Nie spowalnia strony głównej',
-    text: 'Silnik 3D ładuje się dopiero na podstronie konfiguratora, a podczas obrotu kamerą cienie nie są przeliczane od nowa.',
+    text: 'Wtyczka dodaje skrypt 3D tylko na podstronie z shortcode. Pozostałe podstrony go nie pobierają.',
   },
   {
     title: 'Twój cennik, logo i tryb cen',
-    text: 'Pokazujesz dokładną cenę brutto, widełki albo ukrywasz kwotę i zbierasz samo zapytanie.',
+    text: 'Pokazujesz dokładną cenę brutto, widełki albo samo zapytanie. W trybie ukrytym WordPress nie wysyła stawek do przeglądarki.',
   },
 ];
 
@@ -39,30 +43,31 @@ const SNIPPETS: Record<Platform, Snippet> = {
   wordpress: {
     code: '[garazstudio id="twoja-firma" tryb-ceny="widelki"]',
     params: [
-      ['id', 'Twój cennik, kolory i logo'],
-      ['tryb-ceny', 'Dokładna kwota, widełki albo samo zapytanie'],
+      ['id', 'Identyfikator firmy w danych zapytania'],
+      ['tryb-ceny', 'dokladna, widelki albo ukryta'],
     ],
     steps: [
-      'Wgraj paczkę .zip w panelu WordPress',
-      'Wklej shortcode na podstronie /konfigurator/',
-      'Opublikuj i sprawdź testowe zapytanie',
+      'Wgraj garazstudio-wp.zip: Wtyczki > Dodaj nową',
+      'Wpisz e-mail i cennik: Ustawienia > GarażStudio',
+      'Wklej shortcode i wyślij testowe zapytanie',
     ],
     note: 'Działa w Elementorze, Gutenbergu, Divi i Bricks.',
   },
   html: {
-    code: `<div data-garazstudio="twoja-firma"></div>
-<script type="module"
-        src="https://cdn.garazstudio.pl/embed.js" defer></script>`,
+    code: `<div data-garazstudio
+     data-config-url="/garaz/firma.json"
+     data-lead-endpoint="/api/zapytanie"></div>
+<script src="/garaz/garazstudio-embed.js" defer></script>`,
     params: [
-      ['data-garazstudio', 'Twój cennik, kolory i logo'],
-      ['embed.js', 'Ładuje konfigurator bez iframe'],
+      ['data-config-url', 'Plik z cennikiem, kolorem i logo'],
+      ['data-lead-endpoint', 'Adres, który odbiera zapytania'],
     ],
     steps: [
-      'Wklej znacznik div w miejscu konfiguratora',
-      'Dodaj skrypt na tej samej podstronie',
-      'Opublikuj i sprawdź testowe zapytanie',
+      'Wgraj skrypt, folder samples i plik ustawień',
+      'Wklej kod w miejscu konfiguratora',
+      'Opublikuj i wyślij testowe zapytanie',
     ],
-    note: 'Działa także na Shoper, Shopify, Webflow i statycznym HTML.',
+    note: 'Dla stron, na których możesz wkleić własny kod HTML. Style strony nie zmieniają wyglądu widgetu.',
   },
 };
 

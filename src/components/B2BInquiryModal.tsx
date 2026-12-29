@@ -1,6 +1,11 @@
 import { useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { PLAN_OPTIONS } from './plans';
+import { toE164 } from '../engine/analytics';
+import { buildMailto, inquirySubject, inquiryText } from '../engine/b2bInquiry';
+import type { B2BInquiry } from '../engine/b2bInquiry';
+import { SubmitError, postJson } from '../engine/postJson';
+import { CheckIcon, CopyIcon } from './Icons';
+import { PLAN_OPTIONS, PLAN_SETUP } from './plans';
 import type { PlanId } from './plans';
 import { Choice, Modal, TextField } from './ui';
 import { isValidEmail, isValidPhone } from './validation';
@@ -19,13 +24,65 @@ const PLATFORM_OPTIONS: readonly { value: Platform; label: string }[] = [
   { value: 'other', label: 'Inny / nie wiem' },
 ];
 
+const ENDPOINT = import.meta.env.VITE_B2B_ENDPOINT?.trim() ?? '';
+const RECIPIENT = import.meta.env.VITE_B2B_EMAIL?.trim() ?? '';
+
+const labelOf = <T extends string>(options: readonly { value: T; label: string }[], value: T): string =>
+  options.find((option) => option.value === value)?.label ?? value;
+
+/** Gotowa treść zapytania, gdy strona nie ma serwera, który by ją wysłał. */
+function InquirySummary({ inquiry, onEdit }: { inquiry: B2BInquiry; onEdit: () => void }) {
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const textRef = useRef<HTMLPreElement>(null);
+  const text = inquiryText(inquiry);
+
+  const copy = async (): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyStatus('copied');
+    } catch {
+      // Bez dostępu do schowka zaznaczamy treść, żeby wystarczył skrót klawiszowy.
+      if (textRef.current) window.getSelection()?.selectAllChildren(textRef.current);
+      setCopyStatus('failed');
+    }
+  };
+
+  return (
+    <div className="stack">
+      <p role="status">
+        Zapytanie nie zostało jeszcze wysłane. Wyślij je ze swojej poczty albo skopiuj treść.
+        {!RECIPIENT && ' Adres odbiorcy wpisz w programie pocztowym.'}
+      </p>
+      <pre ref={textRef} className="inquiry-text" tabIndex={0}>
+        {text}
+      </pre>
+      <div className="cta-row">
+        <a className="button button-primary" href={buildMailto(RECIPIENT, inquirySubject(inquiry), text)}>
+          Wyślij przez program pocztowy
+        </a>
+        <button type="button" className="button" onClick={() => void copy()}>
+          <CopyIcon />
+          <span aria-live="polite">
+            {{ idle: 'Kopiuj treść zapytania', copied: 'Skopiowano treść', failed: 'Zaznaczono, użyj Ctrl+C' }[copyStatus]}
+          </span>
+        </button>
+      </div>
+      <button type="button" className="text-button" onClick={onEdit}>
+        Popraw dane
+      </button>
+    </div>
+  );
+}
+
 export function B2BInquiryModal({ initialPlan, onClose }: B2BInquiryModalProps) {
   const [plan, setPlan] = useState(initialPlan);
   const [platform, setPlatform] = useState<Platform>('wordpress');
   const [values, setValues] = useState({ website: '', firstName: '', phone: '', email: '' });
   const [hasConsent, setHasConsent] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
-  const [isDone, setIsDone] = useState(false);
+  const [stage, setStage] = useState<'form' | 'summary' | 'sent'>('form');
+  const [isSending, setIsSending] = useState(false);
+  const [sendError, setSendError] = useState('');
   const formRef = useRef<HTMLFormElement>(null);
   const consentId = useId();
 
@@ -42,6 +99,29 @@ export function B2BInquiryModal({ initialPlan, onClose }: B2BInquiryModalProps) 
     },
   });
 
+  const inquiry: B2BInquiry = {
+    plan: labelOf(PLAN_OPTIONS, plan),
+    setup: PLAN_SETUP[plan],
+    platform: labelOf(PLATFORM_OPTIONS, platform),
+    website: values.website.trim(),
+    firstName: values.firstName.trim(),
+    phone: toE164(values.phone),
+    email: values.email.trim(),
+  };
+
+  const send = async (): Promise<void> => {
+    setIsSending(true);
+    setSendError('');
+    try {
+      await postJson(ENDPOINT, { ...inquiry, subject: inquirySubject(inquiry), text: inquiryText(inquiry) });
+      setStage('sent');
+    } catch (error) {
+      setSendError(error instanceof SubmitError ? error.message : 'Nie udało się wysłać zapytania. Spróbuj ponownie.');
+    } finally {
+      setIsSending(false);
+    }
+  };
+
   const submit = (event: FormEvent): void => {
     event.preventDefault();
     const next: Errors = {};
@@ -53,18 +133,28 @@ export function B2BInquiryModal({ initialPlan, onClose }: B2BInquiryModalProps) 
     if (!hasConsent) next.consent = 'Bez tej zgody nie możemy się odezwać.';
     setErrors(next);
     if (Object.keys(next).length === 0) {
-      setIsDone(true);
+      if (ENDPOINT) void send();
+      else setStage('summary');
       return;
     }
     requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid]')?.focus());
   };
 
-  if (isDone) {
+  if (stage === 'summary') {
     return (
-      <Modal title="Formularz działa poprawnie" onClose={onClose} className="modal-inquiry">
+      <Modal title="Zapytanie gotowe do wysłania" onClose={onClose} closeOnBackdrop={false} className="modal-inquiry">
+        <InquirySummary inquiry={inquiry} onEdit={() => setStage('form')} />
+      </Modal>
+    );
+  }
+
+  if (stage === 'sent') {
+    return (
+      <Modal title="Zapytanie wysłane" onClose={onClose} className="modal-inquiry">
         <div className="stack">
-          <p role="status">
-            To wersja pokazowa - zapytanie nie zostało wysłane na serwer. Po wdrożeniu trafi na Twój adres e-mail.
+          <p className="confirmed" role="status">
+            <CheckIcon />
+            <span>Dziękujemy. Odezwiemy się telefonicznie albo mailowo na podane dane.</span>
           </p>
           <button type="button" className="button button-dark" onClick={onClose}>
             Zamknij
@@ -115,9 +205,19 @@ export function B2BInquiryModal({ initialPlan, onClose }: B2BInquiryModalProps) 
             )}
           </div>
         </div>
-        <button type="submit" className="button button-primary">
-          Wyślij zapytanie
+        {sendError && (
+          <p className="send-error" role="alert">
+            {sendError}
+          </p>
+        )}
+        <button type="submit" className="button button-primary" disabled={isSending}>
+          {isSending ? 'Wysyłanie...' : sendError ? 'Spróbuj ponownie' : ENDPOINT ? 'Wyślij zapytanie' : 'Przygotuj zapytanie'}
         </button>
+        {sendError && (
+          <button type="button" className="text-button" onClick={() => setStage('summary')}>
+            Wyślij przez program pocztowy albo skopiuj treść
+          </button>
+        )}
       </form>
     </Modal>
   );

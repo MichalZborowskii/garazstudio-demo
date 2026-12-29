@@ -1,0 +1,11 @@
+/*
+ * Menlo rysuje dywiz tak szeroko, że wygląda jak półpauza. Ten jeden znak bierzemy z Inter.
+ * Osobny plik, bo @font-face w Shadow DOM nie działa. Osadzenie wstawia fonty przez `embedFonts.ts`.
+ */
+@font-face {
+  font-family: 'Dywiz Inter';
+  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+2D;
+}

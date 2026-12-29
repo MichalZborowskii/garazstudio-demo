@@ -5,3 +5,9 @@ export const PLAN_OPTIONS: readonly { value: PlanId; label: string }[] = [
   { value: 'pro', label: 'Pro - 499 zł netto/mies.' },
   { value: 'pro-ads', label: 'Pro + prowadzenie Ads' },
 ];
+
+export const PLAN_SETUP: Record<PlanId, string> = {
+  start: 'wdrożenie 690 zł netto',
+  pro: 'wdrożenie 1 190 zł netto',
+  'pro-ads': 'wycena indywidualna',
+};

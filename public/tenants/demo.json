@@ -1,0 +1,17 @@
+{
+  "id": "demo",
+  "brandName": "GarażStudio",
+  "priceMode": "range",
+  "recipientLabel": "Przykładowy Producent",
+  "features": {
+    "carport": true,
+    "standingSeam": true,
+    "yardMatch": true,
+    "floorPlan2d": true,
+    "shareLink": true,
+    "doorsAndWindows": true
+  },
+  "pricing": {
+    "mode": "formula"
+  }
+}

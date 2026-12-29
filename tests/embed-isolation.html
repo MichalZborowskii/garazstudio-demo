@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Test izolacji widgetu od trudnego motywu</title>
+    <!--
+      Uruchomienie: `npm run build:embed`, potem dowolny serwer HTTP w katalogu projektu
+      i adres /tests/embed-isolation.html. Styl widgetu ma wyglądać tak samo jak na stronie demo.
+    -->
+    <style>
+      html { font-size: 62.5%; }
+      * { box-sizing: content-box !important; }
+      body { background: #ff00ff !important; font-family: "Times New Roman", serif !important; }
+      button { color: lime !important; background: yellow !important; font-size: 32px !important; border-radius: 999px !important; }
+      input, select { border: 6px solid cyan !important; }
+      div { line-height: 3; letter-spacing: 4px; text-transform: uppercase; }
+      h2, h3 { color: red !important; }
+      dialog { display: none !important; }
+      .button, .modal, .panel, .frame { display: none !important; }
+      .page { max-width: 1280px; margin: 0 auto; }
+      .narrow { max-width: 645px; margin: 40px auto; }
+    </style>
+  </head>
+  <body>
+    <button id="host-button">Przycisk motywu</button>
+    <div class="page">
+      <div id="wide" data-garazstudio data-tenant="test" data-price-mode="widelki"></div>
+    </div>
+    <div class="narrow">
+      <div id="narrow" data-garazstudio data-tenant="test-waski" data-price-mode="ukryta"></div>
+    </div>
+    <script src="../dist-embed/garazstudio-embed.js" defer></script>
+  </body>
+</html>

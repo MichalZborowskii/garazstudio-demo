@@ -65,8 +65,19 @@ export const MoveIcon = createIcon(
 );
 export const CopyIcon = createIcon(<path d="M9 9h11v11H9zM5 15H4V4h11v1" />);
 
-export const RoofRearIcon = createIcon(<path d="M4 19V7l16 3v9zM2.5 6.7l19 3.6" />);
-export const RoofRightIcon = createIcon(<path d="M4 19V8l16 4v7zM2.5 7.6l19 4.8M8 19v-5h7v5" />);
+export const TrashIcon = createIcon(<path d="M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7M10.5 10.5v5.5M13.5 10.5v5.5" />);
+export const PlanIcon = createIcon(<path d="M4 4h16v16h-4M10 20H4V4M10 20a6 6 0 0 1 6-6v6" />);
+export const LinkIcon = createIcon(
+  <path d="M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1" />,
+);
+
+/** Spad w przód i w tył widać z boku garażu: front jest po lewej stronie ikony. */
+export const RoofRearIcon = createIcon(<path d="M4 19V7l16 4v8zM2.5 6.6l19 4.8M4 14h3v5" />);
+export const RoofFrontIcon = createIcon(<path d="M4 19v-8l16-4v12zM2.5 11.4l19-4.8M4 14h3v5" />);
+/** Spad w bok widać od frontu, z bramą pośrodku. */
+export const RoofRightIcon = createIcon(<path d="M4 19V7l16 4v8zM2.5 6.6l19 4.8M8 19v-5h8v5" />);
+export const RoofLeftIcon = createIcon(<path d="M4 19v-8l16-4v12zM2.5 11.4l19-4.8M8 19v-5h8v5" />);
+export const RoofGableSideIcon = createIcon(<path d="M4 19v-8h16v8zM2.5 11 6 5h12l3.5 6zM8 19v-5h8v5" />);
 export const RoofGableIcon = createIcon(<path d="M4 19v-8l8-5 8 5v8zM2.5 12 12 6l9.5 6M8 19v-5h8v5" />);
 export const RoofHiddenIcon = createIcon(<path d="M4 19V7h16v12zM3 7h18V4.5H3zM8 19v-6h8v6" />);
 

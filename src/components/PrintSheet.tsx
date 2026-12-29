@@ -1,65 +1,34 @@
-import { createPortal } from 'react-dom';
-import { formatCompact, formatMeters, formatPln, formatRange } from '../engine/format';
-import {
-  FINISH_CATALOG,
-  GATE_LABELS,
-  ROOF_LABELS,
-  VOIVODESHIPS,
-  WALL_LABELS,
-} from '../engine/types';
+import { describeConfig } from '../engine/describe';
+import { formatPln, formatPrice } from '../engine/format';
+import type { TenantConfig } from '../engine/tenantConfig';
 import type { GarageConfig, LeadPayload, PriceBreakdown } from '../engine/types';
+import { FloorPlan2D } from './FloorPlan2D';
 
-interface PrintSheetProps {
+export interface PrintSheetProps {
   config: GarageConfig;
   price: PriceBreakdown;
+  tenant: TenantConfig;
   snapshot: string;
   lead: LeadPayload;
 }
 
-function finishName(config: GarageConfig, field: 'wallFinish' | 'roofFinish' | 'gateFinish' | 'trimFinish'): string {
-  const { name, code } = FINISH_CATALOG[config[field]];
-  return `${name} (${code})`;
-}
-
-export function describeConfig(config: GarageConfig): readonly (readonly [string, string])[] {
-  const extras = [
-    config.hasAutomation && 'automatyka bramy',
-    config.hasSideDoor && `drzwi boczne (ściana ${WALL_LABELS[config.sideDoorWall].toLowerCase()})`,
-    config.hasWindow && `okno uchylne (ściana ${WALL_LABELS[config.windowWall].toLowerCase()})`,
-    config.hasGutters && 'rynny',
-    config.hasAntiCondensation && 'filc antykondensacyjny',
-    config.hasPvReinforcement && 'wzmocnienie pod PV',
-  ].filter((entry) => entry !== false);
-  const cover = config.roofCover === 'tile' ? 'blachodachówka' : 'blacha trapezowa';
-  const carport =
-    config.carportSide === 'none'
-      ? 'brak'
-      : `${config.carportWidth} m, ${config.carportSide === 'left' ? 'z lewej' : 'z prawej'}${config.carportBackWall ? ', ścianka ażurowa' : ''}`;
-  return [
-    ['Wymiary', `${formatCompact(config.width)} x ${formatCompact(config.length)} m, ściana ${formatMeters(config.wallHeight, 2)}`],
-    ['Dach', `${ROOF_LABELS[config.roofType]}, ${cover}`],
-    ['Ściany', `${finishName(config, 'wallFinish')}, przetłoczenia ${config.ribDirection === 'horizontal' ? 'poziome' : 'pionowe'}`],
-    ['Kolor dachu', finishName(config, 'roofFinish')],
-    ['Kolor obróbek', finishName(config, 'trimFinish')],
-    [
-      'Bramy',
-      `${config.gateCount} x ${GATE_LABELS[config.gateType].toLowerCase()} ${formatMeters(config.gateWidth)} x ${formatMeters(config.gateHeight)}, ${finishName(config, 'gateFinish')}`,
-    ],
-    ['Konstrukcja', config.structureType === 'standard' ? 'standardowa' : 'profil zamknięty ocynkowany'],
-    ['Wiata', carport],
-    ['Dodatki', extras.length > 0 ? extras.join(', ') : 'brak'],
-    ['Dostawa', VOIVODESHIPS.find((v) => v.id === config.voivodeship)?.name ?? ''],
-  ];
-}
-
-/** Arkusz widoczny tylko na wydruku. Leży poza #root, który druk ukrywa. */
-export function PrintSheet({ config, price, snapshot, lead }: PrintSheetProps) {
-  return createPortal(
-    <div className="print-sheet">
+/** Dwie strony A4: specyfikacja z ceną oraz rzut techniczny z tabelą otworów. */
+export function PrintSheetContent({ config, price, tenant, snapshot, lead }: PrintSheetProps) {
+  const isPriceHidden = tenant.priceMode === 'hidden';
+  // Bramy, drzwi i okna są w tabeli pod rzutem, więc nie powtarzamy ich w specyfikacji.
+  const rows = describeConfig(config).filter(([term]) => !/^(Brama|Drzwi|Okno) \d/.test(term));
+  // Długa lista cen musi zmieścić się na pierwszej stronie, więc zmniejszamy zdjęcie i odstępy.
+  const isDense = !isPriceHidden && price.items.length > 20;
+  return (
+    <div className={`print-sheet${isDense ? ' is-dense' : ''}`}>
       <div className="print-head">
         <div>
+          {tenant.logoUrl && <img className="print-logo" src={tenant.logoUrl} alt={tenant.brandName} />}
           <h1>Karta konfiguracji garażu</h1>
-          <p>GarażStudio, wersja demonstracyjna</p>
+          <p>
+            {tenant.brandName}
+            {lead.mode === 'demo' && ', wersja demonstracyjna'}
+          </p>
         </div>
         <p>
           Numer: {lead.lead_id}
@@ -67,40 +36,56 @@ export function PrintSheet({ config, price, snapshot, lead }: PrintSheetProps) {
           Data: {new Date(lead.created_at).toLocaleDateString('pl-PL')}
         </p>
       </div>
-      {snapshot && <img src={snapshot} alt="Widok garażu z przodu" />}
+      {snapshot && <img className="print-photo" src={snapshot} alt="Widok garażu z przodu" />}
       <div className="print-columns">
         <table>
           <caption>Specyfikacja</caption>
           <tbody>
-            {describeConfig(config).map(([term, value]) => (
+            {rows.map(([term, value]) => (
               <tr key={term}>
                 <th scope="row">{term}</th>
                 <td>{value}</td>
               </tr>
             ))}
-          </tbody>
-        </table>
-        <table className="print-prices">
-          <caption>Orientacyjna cena brutto</caption>
-          <tbody>
-            {price.items.map((item) => (
-              <tr key={item.id}>
-                <th scope="row">{item.label}</th>
-                <td>{formatPln(item.amount)}</td>
+            {isPriceHidden && (
+              <tr>
+                <th scope="row">Cena</th>
+                <td>{formatPrice(price, 'hidden')}</td>
               </tr>
-            ))}
-            <tr className="print-total">
-              <th scope="row">Widełki</th>
-              <td>{formatRange(price.rangeLow, price.rangeHigh)}</td>
-            </tr>
+            )}
           </tbody>
         </table>
+        {!isPriceHidden && (
+          <table className="print-prices">
+            <caption>{tenant.priceMode === 'range' ? 'Orientacyjna cena brutto' : 'Cena brutto'}</caption>
+            <tbody>
+              {price.items.map((item) => (
+                <tr key={item.id}>
+                  <th scope="row">{item.label}</th>
+                  <td>{formatPln(item.amount)}</td>
+                </tr>
+              ))}
+              <tr className="print-total">
+                <th scope="row">{tenant.priceMode === 'range' ? 'Widełki' : 'Razem brutto'}</th>
+                <td>{formatPrice(price, tenant.priceMode)}</td>
+              </tr>
+            </tbody>
+          </table>
+        )}
       </div>
-      <p className="print-note">
-        Wizualizacja poglądowa i cena orientacyjna. Nie stanowią oferty w rozumieniu Kodeksu cywilnego.
-        Producent: {lead.recipient.name}.
-      </p>
-    </div>,
-    document.body,
+      <section className="print-plan">
+        <h2>Rzut techniczny</h2>
+        <FloorPlan2D config={config} hasDetails />
+        {lead.project_url && (
+          <p className="print-link">
+            Link do projektu: <a href={lead.project_url}>otwórz ten garaż w 3D</a> (działa w pliku PDF)
+          </p>
+        )}
+        <p className="print-note">
+          Wizualizacja poglądowa{isPriceHidden ? '. Nie stanowi' : ' i cena orientacyjna. Nie stanowią'} oferty w
+          rozumieniu Kodeksu cywilnego. Producent: {lead.recipient.name}.
+        </p>
+      </section>
+    </div>
   );
 }

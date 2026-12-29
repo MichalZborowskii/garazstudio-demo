@@ -17,6 +17,7 @@ interface ChoiceProps<T extends string | number> {
   onChange: (value: T) => void;
   variant?: 'segment' | 'tile';
   columns?: number;
+  className?: string;
 }
 
 /** Grupa wyboru oparta na natywnych polach radio, więc działa z klawiatury i czytnikiem. */
@@ -28,12 +29,13 @@ export function Choice<T extends string | number>({
   onChange,
   variant = 'segment',
   columns = options.length,
+  className = '',
 }: ChoiceProps<T>) {
   const name = useId();
   return (
     <fieldset className="field">
       <legend className={hideLegend ? 'sr-only' : 'field-label'}>{legend}</legend>
-      <div className={`choice choice-${variant}`} style={{ '--columns': columns } as CSSProperties}>
+      <div className={`choice choice-${variant} ${className}`} style={{ '--columns': columns } as CSSProperties}>
         {options.map((option) => (
           <label key={option.value} className="choice-item">
             <input
@@ -190,12 +192,15 @@ export function Modal({ title, onClose, className = '', closeOnBackdrop = true, 
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    const opener = document.activeElement;
+    // Wewnątrz Shadow DOM `document.activeElement` wskazuje cały widget, a nie kliknięty przycisk.
+    const opener = (dialog.getRootNode() as Document | ShadowRoot).activeElement;
     if (!dialog.open) dialog.showModal();
-    document.documentElement.classList.add('is-locked');
+    const page = document.documentElement.style;
+    const overflow = page.overflow;
+    page.overflow = 'hidden';
     return () => {
       dialog.close();
-      document.documentElement.classList.remove('is-locked');
+      page.overflow = overflow;
       if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
     };
   }, []);

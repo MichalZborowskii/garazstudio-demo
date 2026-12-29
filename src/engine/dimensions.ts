@@ -44,7 +44,10 @@ export function buildDimensions(config: GarageConfig): DimensionOverlay {
   const halfL = config.length / 2;
   const halfW = config.width / 2;
   const ground = 0.03;
-  const tick = 0.13;
+  // Przy dużym garażu kamera stoi dalej, więc znaczniki i odsunięcie linii rosną razem z nim.
+  const scale = Math.min(1.8, Math.max(1, Math.max(xMax - xMin, config.length) / 7));
+  const tick = 0.13 * scale;
+  const gap = 0.75 * scale;
 
   const label = (text: string, position: Point3): void => {
     const sprite = createLabel(text);
@@ -53,7 +56,7 @@ export function buildDimensions(config: GarageConfig): DimensionOverlay {
   };
 
   const widthLine = (from: number, to: number): void => {
-    const z = halfL + 0.75;
+    const z = halfL + gap;
     line([from, ground, z], [to, ground, z]);
     for (const x of [from, to]) {
       line([x, ground, halfL + 0.12], [x, ground, z + 0.15]);
@@ -65,7 +68,7 @@ export function buildDimensions(config: GarageConfig): DimensionOverlay {
   if (config.carportSide === 'left') widthLine(xMin, -halfW);
   if (config.carportSide === 'right') widthLine(halfW, xMax);
 
-  const sideX = xMax + 0.6;
+  const sideX = xMax + 0.6 * scale;
   line([sideX, ground, -halfL], [sideX, ground, halfL]);
   for (const z of [-halfL, halfL]) {
     line([xMax + 0.12, ground, z], [sideX + 0.15, ground, z]);
@@ -75,7 +78,7 @@ export function buildDimensions(config: GarageConfig): DimensionOverlay {
 
   // Wysokość pokazujemy przy ścianie garażu, nigdy przy słupku wiaty, bo tam okap jest niżej.
   const isCarportRight = config.carportSide === 'right';
-  const heightX = isCarportRight ? -halfW - 0.45 : xMax + 0.6;
+  const heightX = isCarportRight ? -halfW - 0.45 * scale : xMax + 0.6 * scale;
   const heightZ = isCarportRight ? halfL : -halfL;
   const wallHeight = config.wallHeight;
   line([heightX, 0, heightZ], [heightX, wallHeight, heightZ]);

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FINISH_CATALOG } from './types';
-import type { CladdingFinish, GroundStyle, RibDirection } from './types';
+import type { CladdingFinish, GroundStyle, RibDirection, RibWidth, WoodFinish } from './types';
 
 /**
  * Proceduralne tekstury PBR rysowane na canvasie. Każda powstaje raz i trafia do cache.
@@ -25,7 +25,8 @@ interface Texel {
 }
 
 const ANISOTROPY = 4;
-const RIBS_PER_TILE = 5;
+/** Liczba przetłoczeń na metr: wąskie T-7 i szerokie T-17. */
+const RIBS_PER_METER: Record<RibWidth, number> = { narrow: 8, wide: 4 };
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -149,12 +150,28 @@ interface RibProfile {
   shade: number;
 }
 
-/** Przekrój blachy trapezowej: szeroki panel, wąski rowek i dwa skosy. `t` od 0 do 1. */
-function ribProfile(t: number): RibProfile {
-  const height = smooth(0.0, 0.07, t) * (1 - smooth(0.8, 0.87, t));
+/**
+ * Przekrój blachy trapezowej: szeroki panel, wąski rowek i dwa skosy. `t` od 0 do 1.
+ * `soft` poszerza załamania przy gęstych przetłoczeniach, żeby nie zginęły między pikselami.
+ */
+function ribProfile(t: number, soft = 1): RibProfile {
+  const height = smooth(0.0, 0.07 * soft, t) * (1 - smooth(0.87 - 0.07 * soft, 0.87, t));
   let shade = 0.84 + 0.16 * height;
-  shade += 0.12 * Math.exp(-(((t - 0.075) / 0.022) ** 2));
-  shade -= 0.3 * Math.exp(-(((t - 0.865) / 0.028) ** 2));
+  shade += 0.12 * Math.exp(-(((t - 0.075 * soft) / (0.022 * soft)) ** 2));
+  shade -= 0.3 * Math.exp(-(((t - 0.865) / (0.028 * soft)) ** 2));
+  return { height, shade };
+}
+
+const RIB_SOFTNESS: Record<RibWidth, number> = { narrow: 1.5, wide: 0.85 };
+
+const SEAMS_PER_METER = 2;
+
+/** Rąbek stojący: gładki pas o szerokości 50 cm i ostry, wysoki szew z cieniem po jednej stronie. */
+function seamProfile(t: number): RibProfile {
+  const height = smooth(0.0, 0.012, t) * (1 - smooth(0.04, 0.052, t));
+  let shade = 0.97 + 0.14 * height;
+  shade -= 0.42 * Math.exp(-(((t - 0.066) / 0.016) ** 2));
+  shade -= 0.12 * smooth(0.93, 1, t);
   return { height, shade };
 }
 
@@ -166,9 +183,11 @@ interface WoodTone {
   light: Rgb;
 }
 
-const WOOD_TONES: Record<'goldenOak' | 'walnut', WoodTone> = {
+const WOOD_TONES: Record<WoodFinish, WoodTone> = {
   goldenOak: { dark: [66, 40, 22], mid: [112, 72, 41], light: [143, 97, 58] },
   walnut: { dark: [32, 20, 14], mid: [60, 39, 28], light: [84, 57, 41] },
+  winchester: { dark: [98, 62, 34], mid: [156, 110, 68], light: [190, 146, 98] },
+  bogOak: { dark: [22, 17, 13], mid: [45, 35, 28], light: [72, 58, 47] },
 };
 
 interface Knot {
@@ -184,14 +203,14 @@ const KNOTS: readonly Knot[] = [
   { u: 0.4, v: 0.88, size: 0.65 },
 ];
 
-/** Słoje biegną wzdłuż u. Kafel ma 2 x 1 m, pięć desek o różnych tonach. */
-function woodColor(u: number, v: number, tone: WoodTone, out: Texel): void {
-  const board = Math.floor(v * RIBS_PER_TILE);
+/** Słoje biegną wzdłuż u. Kafel ma 2 x 1 m, a każde przetłoczenie to deska o innym tonie. */
+function woodColor(u: number, v: number, tone: WoodTone, boards: number, out: Texel): void {
+  const board = Math.floor(v * boards);
   const seed = 11 + board * 7;
   let warp = (noise(u, v, 5, 10, seed) - 0.5) * 0.034 + (noise(u, v, 14, 20, seed + 1) - 0.5) * 0.008;
   let knotDark = 0;
   for (const knot of KNOTS) {
-    if (Math.floor(knot.v * RIBS_PER_TILE) !== board) continue;
+    if (Math.floor(knot.v * boards) !== board) continue;
     let du = Math.abs(u - knot.u);
     du = Math.min(du, 1 - du) * 2;
     const dv = v - knot.v;
@@ -218,10 +237,58 @@ function woodColor(u: number, v: number, tone: WoodTone, out: Texel): void {
   out.roughness = 0.72 - t * 0.1;
 }
 
-/** `grainX` to liczba ziaren lakieru na szerokość kafla, żeby ziarno miało stały rozmiar w metrach. */
-function paintFinish(finish: CladdingFinish, u: number, v: number, out: Texel, grainX = 128): void {
-  if (finish === 'goldenOak' || finish === 'walnut') {
-    woodColor(u, v, WOOD_TONES[finish], out);
+/**
+ * Ocynk ogniowy: płaskie kryształy cynku o wielkości ok. 3 cm, każdy o innym tonie.
+ * `cellsX` i `cellsY` to liczba kryształów na kafel, więc wzór łączy się bez szwu.
+ */
+function zincColor(u: number, v: number, cellsX: number, cellsY: number, out: Texel): void {
+  const x = u * cellsX;
+  const y = v * cellsY;
+  const cellX = Math.floor(x);
+  const cellY = Math.floor(y);
+  let nearest = Infinity;
+  let tone = 0;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const ix = (cellX + dx + cellsX) % cellsX;
+      const iy = (cellY + dy + cellsY) % cellsY;
+      const px = cellX + dx + hash(ix, iy, 61) - x;
+      const py = cellY + dy + hash(ix, iy, 62) - y;
+      const distance = px * px + py * py;
+      if (distance >= nearest) continue;
+      nearest = distance;
+      tone = hash(ix, iy, 63);
+    }
+  }
+  const [r, g, b] = hexToRgb(FINISH_CATALOG.zinc.hex);
+  const shade = 0.9 + tone * 0.2;
+  out.r = Math.min(255, r * shade);
+  out.g = Math.min(255, g * shade);
+  out.b = Math.min(255, b * shade);
+  out.roughness = 0.42 + tone * 0.18;
+}
+
+const isWoodFinish = (finish: CladdingFinish): finish is WoodFinish => FINISH_CATALOG[finish].isWood;
+
+interface FinishDetail {
+  /** Liczba ziaren lakieru na szerokość kafla, żeby ziarno miało stały rozmiar w metrach. */
+  grainX?: number;
+  boards?: number;
+}
+
+function paintFinish(
+  finish: CladdingFinish,
+  u: number,
+  v: number,
+  out: Texel,
+  { grainX = 128, boards = 5 }: FinishDetail = {},
+): void {
+  if (isWoodFinish(finish)) {
+    woodColor(u, v, WOOD_TONES[finish], boards, out);
+    return;
+  }
+  if (FINISH_CATALOG[finish].isZinc) {
+    zincColor(u, v, grainX / 4, 32, out);
     return;
   }
   const [r, g, b] = hexToRgb(FINISH_CATALOG[finish].hex);
@@ -232,16 +299,25 @@ function paintFinish(finish: CladdingFinish, u: number, v: number, out: Texel, g
   out.roughness = 0.6;
 }
 
-export type SheetKind = 'ribbed' | 'smooth';
+/** Blacha z przetłoczeniami, gładka obróbka i panel bramy albo dach na rąbek stojący. */
+export type SheetKind = 'ribbed' | 'smooth' | 'seam';
 
-/** Blacha z przetłoczeniami (`ribbed`) albo gładka obróbka i panel bramy (`smooth`). */
 export function getSheetTextures(
   finish: CladdingFinish,
   kind: SheetKind,
   direction: RibDirection = 'horizontal',
+  ribWidth: RibWidth = 'wide',
 ): TextureSet {
-  return cached(`sheet:${finish}:${kind}:${direction}`, () => {
+  // Gładka blacha i rąbek nie zależą od przetłoczeń, więc nie mnożymy dla nich tekstur.
+  const variant = kind === 'ribbed' ? ribWidth : '-';
+  return cached(`sheet:${finish}:${kind}:${direction}:${variant}`, () => {
     const isWood = FINISH_CATALOG[finish].isWood;
+    const ribs = RIBS_PER_METER[ribWidth];
+    const detail = { grainX: 64, boards: kind === 'ribbed' ? ribs : 5 };
+    const profileAt = (v: number): RibProfile => {
+      if (kind === 'ribbed') return ribProfile((v * ribs) % 1, RIB_SOFTNESS[ribWidth]);
+      return kind === 'seam' ? seamProfile((v * SEAMS_PER_METER) % 1) : FLAT_PROFILE;
+    };
     return paintTextureSet({
       // Przetłoczenia biegną wzdłuż u, więc jednolita blacha może mieć wąski kafel.
       width: isWood ? 512 : 128,
@@ -250,11 +326,11 @@ export function getSheetTextures(
       tileY: 1,
       rotate: direction === 'vertical',
       paint: (u, v, out) => {
-        paintFinish(finish, u, v, out, 64);
-        const profile = kind === 'ribbed' ? ribProfile((v * RIBS_PER_TILE) % 1) : FLAT_PROFILE;
-        out.r *= profile.shade;
-        out.g *= profile.shade;
-        out.b *= profile.shade;
+        paintFinish(finish, u, v, out, detail);
+        const profile = profileAt(v);
+        out.r = Math.min(255, out.r * profile.shade);
+        out.g = Math.min(255, out.g * profile.shade);
+        out.b = Math.min(255, out.b * profile.shade);
         out.height = profile.height;
       },
     });
@@ -451,6 +527,7 @@ export function getContactShadowTexture(): THREE.CanvasTexture {
 export interface SheetMaterialOptions {
   kind?: SheetKind | 'tile';
   direction?: RibDirection;
+  ribWidth?: RibWidth;
   side?: THREE.Side;
   /** Matowa powłoka. Na dachu usuwa biały odblask przy patrzeniu pod światło. */
   matte?: boolean;
@@ -459,22 +536,30 @@ export interface SheetMaterialOptions {
 /** Wspólny materiał blachy, żeby ściany, dach, brama i obróbki odbijały światło tak samo. */
 export function createSheetMaterial(
   finish: CladdingFinish,
-  { kind = 'ribbed', direction = 'horizontal', side = THREE.FrontSide, matte = false }: SheetMaterialOptions = {},
+  {
+    kind = 'ribbed',
+    direction = 'horizontal',
+    ribWidth = 'wide',
+    side = THREE.FrontSide,
+    matte = false,
+  }: SheetMaterialOptions = {},
 ): THREE.MeshStandardMaterial {
-  const textures = kind === 'tile' ? getRoofTileTextures(finish) : getSheetTextures(finish, kind, direction);
-  const isWood = FINISH_CATALOG[finish].isWood;
+  const textures =
+    kind === 'tile' ? getRoofTileTextures(finish) : getSheetTextures(finish, kind, direction, ribWidth);
+  const { isWood, isZinc } = FINISH_CATALOG[finish];
+  const metalness = isWood ? 0.05 : isZinc ? 0.5 : 0.25;
   return new THREE.MeshStandardMaterial({
     map: textures.map,
     roughnessMap: matte ? null : textures.roughnessMap,
     bumpMap: kind === 'smooth' ? null : textures.bumpMap,
-    bumpScale: kind === 'tile' ? 0.5 : 0.4,
-    metalness: matte || isWood ? 0.05 : 0.25,
+    bumpScale: kind === 'tile' ? 0.5 : kind === 'seam' ? 0.7 : 0.4,
+    metalness: matte ? 0.05 : metalness,
     roughness: matte ? 0.92 : 1,
     side,
   });
 }
 
-const SWATCH = { width: 96, height: 48, ribs: 3 } as const;
+const SWATCH = { width: 96, height: 48, ribs: 3, ribsPerTile: 5 } as const;
 const swatchCache = new Map<CladdingFinish, string>();
 /** Jeden canvas dla wszystkich kafelków, bo przydział bufora kosztuje więcej niż samo rysowanie. */
 let swatchContext: CanvasRenderingContext2D | null = null;
@@ -496,19 +581,19 @@ function createSwatchContext(): CanvasRenderingContext2D {
 export function getSwatchUrl(finish: CladdingFinish): string {
   const existing = swatchCache.get(finish);
   if (existing) return existing;
-  const { width, height, ribs } = SWATCH;
+  const { width, height, ribs, ribsPerTile } = SWATCH;
   swatchContext ??= createSwatchContext();
   const ctx = swatchContext;
   const image = ctx.createImageData(width, height);
-  const isWood = FINISH_CATALOG[finish].isWood;
+  const { isWood, isZinc } = FINISH_CATALOG[finish];
   const texel: Texel = { r: 0, g: 0, b: 0, height: 0, roughness: 0 };
   // Kafel drewna ma 2 x 1 m, więc przy proporcji 2:1 oba kierunki obejmują ten sam ułamek kafla.
-  const span = ribs / RIBS_PER_TILE;
-  // Słoje są wydłużone w poziomie, więc wystarczy jeden odcinek na 4 px. Kolor RAL jest jednolity.
-  const segment = isWood ? 4 : width;
+  const span = ribs / ribsPerTile;
+  // Słoje są wydłużone w poziomie, więc wystarczy jeden odcinek na 4 px. Ocynk ma cętki, a kolor RAL jest jednolity.
+  const segment = isWood ? 4 : isZinc ? 2 : width;
   for (let y = 0; y < height; y++) {
     const v = ((y + 0.5) / height) * span;
-    const { shade } = ribProfile((v * RIBS_PER_TILE) % 1);
+    const { shade } = ribProfile((v * ribsPerTile) % 1);
     for (let x = 0; x < width; x += segment) {
       paintFinish(finish, ((x + segment / 2) / width) * span, v, texel);
       for (let i = (y * width + x) * 4, end = i + segment * 4; i < end; i += 4) {

@@ -1,69 +1,164 @@
-# GarażStudio - demo B2B
+# GarażStudio
 
-Strona sprzedażowa konfiguratora garaży 3D dla producentów i właścicieli stron z garażami blaszanymi.
-Odwiedzający testuje narzędzie na żywo, sprawdza sposób wdrożenia na WordPress i wybiera pakiet.
-Wersja pokazowa: wszystko działa w przeglądarce. Strona nie używa kluczy API i nie wysyła zdjęć, zapytań ani SMS-ów.
+Konfigurator garaży blaszanych 3D dla producentów. Repozytorium zawiera trzy rzeczy:
 
-## Układ strony
+1. Stronę sprzedażową z działającym demo (`npm run build`, folder `dist/`).
+2. Widget `garazstudio-embed.js` na dowolną stronę, bez iframe (`npm run build:embed`).
+3. Wtyczkę WordPress `garazstudio-wp.zip` z shortcode `[garazstudio]` (`npm run build:wp-plugin`).
 
-1. Pierwszy ekran: oferta, przejście do demo i do cennika.
-2. Demo (`#demo`) w trzech zakładkach: konfigurator 3D, przymiarka na zdjęciu działki, podgląd maila i danych dla handlowca.
-3. Wdrożenie (`#wdrozenie`): shortcode WordPress i kod HTML.
-4. Przykładowe układy na działce (`#przyklady`).
-5. Cennik (`#cennik`) i pytania techniczne (`#faq`).
-
-## Pakiety
-
-| Pakiet | Abonament netto | Wdrożenie netto | Dla kogo |
-| --- | --- | --- | --- |
-| Start | 299 zł / mies. | 990 zł | Pierwszy konfigurator 3D, zapytania na e-mail |
-| Pro + Analityka Ads | 499 zł / mies. | 1 490 zł | Wiaty i dodatki, pomiar reklam, webhook do CRM |
-| Pro + prowadzenie Ads | wycena indywidualna | wycena indywidualna | Pakiet Pro z obsługą kampanii |
-
-Treść kart zmienisz w `src/components/PricingSection.tsx`, a nazwy pakietów w formularzu w `src/components/plans.ts`.
+Demo na stronie sprzedażowej działa w przeglądarce i nie wysyła zapytań. Widget z ustawionym `leadEndpoint`
+i wtyczka WordPress wysyłają je naprawdę. Projekt nie używa kluczy API.
 
 ## Uruchomienie
 
 ```bash
 npm install
-npm run dev        # podgląd lokalny
-npm test           # testy reguł, cen i punktacji zapytania
-npm run build      # kontrola typów i wersja produkcyjna w dist/
-npm run preview    # podgląd wersji z dist/
+npm run dev              # podgląd strony
+npm test                 # testy
+npm run build            # kontrola typów i strona w dist/
+npm run build:embed      # dist-embed/garazstudio-embed.js i dist-embed/samples/
+npm run build:wp-plugin  # widget i paczka dist-embed/garazstudio-wp.zip
 ```
+
+Pakowanie wtyczki wymaga programu `zip` (jest w macOS i w większości dystrybucji Linuksa).
+
+## Pakiety
+
+| Pakiet | Abonament netto | Wdrożenie netto | Dla kogo |
+| --- | --- | --- | --- |
+| Start | 299 zł / mies. | 690 zł | Pierwszy konfigurator 3D, zapytania na e-mail |
+| Pro + Analityka Ads | 499 zł / mies. | 1 190 zł | Wiaty i dodatki, pomiar reklam, webhook do CRM |
+| Pro + prowadzenie Ads | wycena indywidualna | wycena indywidualna | Pakiet Pro z obsługą kampanii |
+
+Karty zmienisz w `src/components/PricingSection.tsx`, a kwoty w formularzu w `src/components/plans.ts`.
+
+Kod nie pilnuje pakietu. Wiatę i rąbek wyłączysz klientowi Start w `features`. Furtek i przeszkleń bram nie da się
+jeszcze wyłączyć osobno.
+
+## Instalacja na WordPressie
+
+Wymagania: WordPress 5.8 i PHP 7.4 lub nowsze.
+
+1. Uruchom `npm run build:wp-plugin`.
+2. W kokpicie otwórz Wtyczki > Dodaj nową > Wyślij wtyczkę na serwer i wybierz `dist-embed/garazstudio-wp.zip`.
+3. Włącz wtyczkę i otwórz Ustawienia > GarażStudio.
+4. Wpisz e-mail odbiorcy, nazwę firmy, logo i cennik JSON. Webhook jest opcjonalny.
+5. Wklej na podstronie shortcode `[garazstudio id="twoja-firma"]`. Wybierz szablon o pełnej szerokości.
+6. Wyślij testowe zapytanie. Sprawdź, czy mail przyszedł z dwoma obrazami.
+
+Tryb ceny ustawisz w panelu albo w shortcode, np. `tryb-ceny="widelki"`:
+
+| Shortcode | JSON | Co widzi klient |
+| --- | --- | --- |
+| `dokladna` | `exact` | Dokładna cena brutto |
+| `widelki` | `range` | Widełki +/- 5% |
+| `ukryta` | `hidden` | "Wycena indywidualna" |
+
+Po instalacji cena jest ukryta, żeby strona nie pokazała stawek przykładowych. W trybie ukrytym wtyczka usuwa
+cennik z kodu strony.
+
+Co robi serwer: sprawdza nonce, dane klienta i pułapkę na boty, przyjmuje do 10 zapytań na godzinę z jednego IP,
+a ponowione zapytanie wysyła tylko raz. Zapytań nie zapisuje w bazie. Za Cloudflare dodaj filtr
+`garazstudio_client_ip` z `readme.txt` wtyczki. Jeśli maile nie dochodzą, ustaw SMTP osobną wtyczką.
+
+## Cennik
+
+Wzór pliku: `public/tenants/demo.json`. Ten sam zapis wklejasz w panelu WordPressa.
+
+```json
+{
+  "accentColor": "#C2410C",
+  "features": { "carport": true, "standingSeam": false },
+  "pricing": {
+    "mode": "matrix",
+    "matrix": { "3x5": 5200, "4x6": 6900, "6x5": 9800 },
+    "rates": { "automationPerGate": 1400, "door90": 800 }
+  }
+}
+```
+
+- `pricing.mode`: `matrix` bierze cenę bazową z tabeli, `formula` liczy ją ze stawek.
+- `pricing.matrix`: szerokość x długość w metrach i kwota brutto. Kwota to liczba bez cudzysłowu i spacji.
+- Rozmiar spoza tabeli dostaje cenę najtańszego rozmiaru, w którym garaż się mieści. Garaż większy od całej tabeli
+  przeliczamy proporcjonalnie po metrach kwadratowych.
+- `pricing.rates`: ceny dachu, bram i dodatków. Pełna lista jest w `DEFAULT_RATES` w `src/engine/pricing.ts`.
+  **Brakująca stawka bierze wartość przykładową, więc przed startem ustaw wszystkie.**
+- Transport do województw ma stałe kwoty w `VOIVODESHIPS` w `src/engine/types.ts`. Producent ich nie zmieni w JSON.
+- `features`: `carport`, `standingSeam`, `yardMatch`, `floorPlan2d`, `shareLink`, `doorsAndWindows`.
+
+## Osadzenie HTML
+
+Wgraj na serwer `garazstudio-embed.js` razem z folderem `samples/`, do jednego katalogu.
+
+```html
+<div data-garazstudio
+     data-config-url="/garaz/firma.json"
+     data-lead-endpoint="/api/zapytanie"></div>
+<script src="/garaz/garazstudio-embed.js" defer></script>
+```
+
+| Atrybut | Znaczenie |
+| --- | --- |
+| `data-tenant` | Identyfikator producenta w danych zapytania |
+| `data-config-url` | Plik JSON z ustawieniami |
+| `data-price-mode` | `dokladna`, `widelki` albo `ukryta` |
+| `data-lead-endpoint` | Adres, który przyjmuje zapytania. Bez niego widget działa pokazowo |
+| `data-assets-base` | Folder z podfolderem `samples/`, gdy leży gdzie indziej niż skrypt |
+
+Ustawienia możesz też podać w `window.GarazStudioConfig` albo wstawić widget w kodzie:
+`GarazStudio.mount(element, { config, leadEndpoint, priceMode })`. Atrybuty elementu wygrywają z plikiem JSON.
+
+- Strona z przyklejonym nagłówkiem: ustaw w CSS jego wysokość, np. `:root { --garazstudio-top: 80px; }`.
+- Poza WordPressem tryb `ukryta` chowa kwoty, ale plik JSON jest publiczny. Nie wpisuj do niego poufnych stawek.
+
+### Żądanie na `leadEndpoint`
+
+`POST` z `Content-Type: application/json`. Sukces to dowolny kod 2xx. Inna domena musi zezwolić na żądanie w CORS.
+
+| Pole | Zawartość |
+| --- | --- |
+| `website` | Pułapka na boty. Niepuste pole oznacza bota |
+| `lead` | Kontakt, zgoda, lokalizacja, termin, ocena, cena i konfiguracja |
+| `config_url` | Link, który odtwarza projekt |
+| `summary` | Gotowe wiersze specyfikacji i ceny po polsku |
+| `snapshot_png`, `floor_plan_png` | Obrazy jako `data:image/png;base64,...` |
+| `floor_plan_svg` | Rzut 2D w SVG |
+
+Całe żądanie ma około 2 MB. Ponowienie po błędzie ma ten sam `lead.lead_id`. Dane sprawdzaj na serwerze.
+
+## Pomiar
+
+Widget wysyła zdarzenia do `window.dataLayer`. Tagi GA4, Google Ads i Meta Pixel ustawiasz w GTM na stronie producenta.
+`generate_lead` pojawia się raz, dopiero gdy serwer przyjmie zapytanie. Jego wartość to cena brutto projektu
+(brak przy ukrytej cenie). E-mail i telefon są skrótami SHA-256.
+
+## Strona sprzedażowa
+
+Każdy push na `main` publikuje `dist/` na GitHub Pages (Settings > Pages > Source: "GitHub Actions"). Ścieżki są
+względne (`base: './'`), więc ten sam build działa w podkatalogu i na własnej domenie.
+
+Formularz "Zamów wdrożenie" czyta dwie zmienne z Settings > Secrets and variables > Actions > Variables:
+
+- `VITE_B2B_ENDPOINT` - adres, który przyjmie zapytanie jako JSON.
+- `VITE_B2B_EMAIL` - adres odbiorcy w wiadomości `mailto:`. Będzie widoczny w kodzie strony.
+
+Bez endpointu formularz przygotowuje wiadomość do wysłania z poczty klienta i przycisk kopiowania.
+
+Przed startem sprzedaży:
+
+1. Ustaw co najmniej jedną z powyższych zmiennych.
+2. Dodaj politykę prywatności, regulamin i dane firmy. Treść zgód sprawdź z prawnikiem.
+3. Dodaj GTM i baner zgód z Consent Mode v2.
+4. Podłącz domenę i zmień `og:image` w `index.html` na jej pełny adres.
+5. Usuń `noindex, nofollow` z `index.html`.
 
 ## Co gdzie leży
 
-- `src/engine/` - logika bez Reacta: typy, reguły (`rules.ts`), cena (`pricing.ts`), geometria, model 3D, tekstury, dataLayer.
-- `src/components/` - sekcje strony, konfigurator i przymiarka.
-- `src/components/LeadFunnelModal.tsx` - formularz, który wypełnia klient producenta.
-- `src/components/LeadOutputPreview.tsx` - mail, JSON i zdarzenia, które dostaje producent.
-- `src/components/B2BInquiryModal.tsx` - zapytanie producenta o wdrożenie.
-- `public/samples/` - przykładowe wizualizacje działek przed i po.
-- `.github/workflows/deploy.yml` - publikacja na GitHub Pages.
-
-## GitHub Pages
-
-1. Wejdź w Settings > Pages i ustaw Source na "GitHub Actions".
-2. Każdy push na `main` buduje stronę i publikuje folder `dist/`. Ręcznie uruchomisz to w zakładce Actions.
-
-Vite buduje stronę ze ścieżkami względnymi (`base: './'`), więc ten sam build działa w podkatalogu i na własnej
-domenie. W kodzie używaj stałej `SAMPLES_URL`, a nie ścieżek od ukośnika.
-
-## Przed startem sprzedaży
-
-1. Przygotuj wtyczkę WordPress ZIP i plik `embed.js`. Strona je opisuje, ale w tym repozytorium ich nie ma.
-2. Zarejestruj domenę i serwer plików. Adres `cdn.garazstudio.pl` w przykładzie kodu jest poglądowy.
-3. Podłącz wysyłkę z `B2BInquiryModal.tsx` na swój e-mail przez własny serwer i zmień komunikat o wersji pokazowej.
-4. Potwierdź, że potrafisz dostarczyć wszystko z listy obu pakietów, w tym webhook, bramkę SMS i tryby ceny.
-5. Dodaj politykę prywatności, regulamin i dane firmy. Treść zgód sprawdź z prawnikiem.
-6. Dodaj GTM i baner zgód z Consent Mode v2. Tagi mogą ruszyć dopiero po wyborze użytkownika.
-7. Podłącz domenę, włącz "Enforce HTTPS" i zmień `og:image` w `index.html` na jej pełny adres.
-8. Usuń `noindex, nofollow` z `index.html` i notę o wersji pokazowej ze stopki.
-
-## Przy wdrożeniu u producenta
-
-1. Podmień stawki `RATES` w `pricing.ts` na cennik producenta, a `RECIPIENT` w `LeadFunnelModal.tsx` na nazwę jego firmy.
-2. Podłącz bramkę SMS. Kod `1234` działa tylko w wersji pokazowej.
-3. Podłącz wysyłkę zapytania na e-mail i webhook przez serwer. Kluczy nie trzymaj w kodzie strony.
-4. Sprawdź pomiar: wartość zdarzenia `generate_lead` to cena brutto projektu, a e-mail i telefon są skrótami SHA-256.
+- `src/components/ConfiguratorApp.tsx` - cały konfigurator, wspólny dla strony i widgetu.
+- `src/embed.tsx`, `vite.embed.config.ts` - widget w Shadow DOM. `src/engine/shadowCss.ts` przerabia `styles.css`.
+- `src/engine/` - logika: `rules.ts` (wymiary i kolizje), `layout.ts` (bramy i otwory), `pricing.ts` (cena),
+  `tenantConfig.ts` (ustawienia producenta), `shareLink.ts` (link do projektu), `leadSubmission.ts` (wysyłka),
+  `printIsolated.ts` (karta A4 w osobnej ramce, style w `src/print.css`).
+- `wordpress/garazstudio-wp/` - kod wtyczki. Folder `assets/` powstaje z builda i nie jest w git.
+- `tests/embed-isolation.html` - strona z agresywnymi stylami motywu do testu widgetu. Uruchom najpierw
+  `npm run build:embed`, potem `python3 -m http.server` w katalogu projektu.

@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { pushDataLayer } from '../engine/analytics';
 import { buildGarage } from '../engine/buildGarageMesh';
 import type { GarageModel } from '../engine/buildGarageMesh';
-import { formatDecimal, formatMeters, formatRange } from '../engine/format';
-import { getFootprint } from '../engine/geometry';
+import { PRICE_CAPTIONS, formatDecimal, formatMeters, formatPrice } from '../engine/format';
+import { getFootprint, peakHeight, visualKey } from '../engine/geometry';
 import {
   DEFAULT_PLACEMENT,
   NEUTRAL_LIGHT,
@@ -18,8 +18,8 @@ import type { LightMatch } from '../engine/photoMatch';
 import { createSceneKit } from '../engine/scene';
 import type { SceneKit } from '../engine/scene';
 import { SHADOW_COVERAGE, getContactShadowTexture } from '../engine/textures';
-import { SAMPLE_PRESETS } from '../engine/types';
-import type { GarageConfig, PriceBreakdown, SamplePreset, YardPlacement } from '../engine/types';
+import { SAMPLE_PRESETS, samplePhotoUrl } from '../engine/types';
+import type { GarageConfig, PriceBreakdown, PriceMode, SamplePreset, YardPlacement } from '../engine/types';
 import { CloseIcon, DownloadIcon, MoveIcon, PencilIcon, UploadIcon } from './Icons';
 import { Slider, Toggle } from './ui';
 
@@ -34,8 +34,11 @@ interface YardVisualizerProps {
   isActive: boolean;
   config: GarageConfig;
   price: PriceBreakdown;
+  priceMode: PriceMode;
   /** Wczytany projekt. Jego zdjęcie pokazujemy, dopóki klient nie wgra własnego. */
   presetId: SamplePreset['id'];
+  /** Folder z podfolderem `samples/`, gdy konfigurator stoi na stronie producenta. */
+  assetsBase?: string | undefined;
   onOwnPhoto: () => void;
   onEdit: () => void;
   onRequestQuote: () => void;
@@ -45,13 +48,20 @@ const MAX_EXPORT_SIDE = 1600;
 const MAX_UPLOAD_MB = 20;
 const CAPTION = 'Wizualizacja poglądowa';
 
-function loadImage(src: string): Promise<HTMLImageElement> {
+function loadImage(src: string, crossOrigin: string | null = null): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image();
+    image.crossOrigin = crossOrigin;
     image.onload = () => resolve(image);
     image.onerror = () => reject(new Error('Nie udało się wczytać zdjęcia.'));
     image.src = src;
   });
+}
+
+/** Zdjęcie z innej domeny bez zgody CORS da się pokazać, ale nie da się go zapisać do pliku PNG. */
+async function loadSample(src: string): Promise<HTMLImageElement> {
+  if (new URL(src, document.baseURI).origin === window.location.origin) return loadImage(src);
+  return loadImage(src, 'anonymous').catch(() => loadImage(src));
 }
 
 /** Garaż 3D z przezroczystym tłem i cieniem kontaktowym pod obrysem. */
@@ -106,6 +116,8 @@ class YardOverlay {
       return;
     }
     this.pendingConfig = null;
+    // Zmiana samej ceny, np. województwa, nie wymaga nowego modelu.
+    if (this.config && visualKey(this.config) === visualKey(config)) return;
     this.config = config;
     this.model?.dispose();
     this.model = buildGarage(config, { hideGround: true });
@@ -114,7 +126,8 @@ class YardOverlay {
     // Zasięg cienia poza obrys jest stały w metrach, niezależnie od wielkości garażu.
     this.shadow.scale.set((xMax - xMin) / SHADOW_COVERAGE, (zMax - zMin) / SHADOW_COVERAGE, 1);
     this.shadow.position.x = (xMin + xMax) / 2;
-    this.kit.updateShadows();
+    // Na zdjęciu garaż stoi środkiem obrysu w środku sceny.
+    this.kit.fitShadows(Math.hypot((xMax - xMin) / 2, zMax, peakHeight(config)));
     this.requestRender();
   }
 
@@ -199,7 +212,9 @@ export function YardVisualizer({
   isActive,
   config,
   price,
+  priceMode,
   presetId,
+  assetsBase,
   onOwnPhoto,
   onEdit,
   onRequestQuote,
@@ -236,14 +251,15 @@ export function YardVisualizer({
       if (!preset) return;
       const loadId = ++loadIdRef.current;
       try {
-        const image = await loadImage(preset.beforeSrc);
+        const src = samplePhotoUrl(preset.id, assetsBase);
+        const image = await loadSample(src);
         if (loadId !== loadIdRef.current) return;
-        showPhoto({ id, src: preset.beforeSrc, image }, preset.placement);
+        showPhoto({ id, src, image }, preset.placement);
       } catch {
         setMessage('Nie udało się wczytać przykładowego zdjęcia. Wgraj własne.');
       }
     },
-    [showPhoto],
+    [showPhoto, assetsBase],
   );
 
   useEffect(() => {
@@ -331,7 +347,13 @@ export function YardVisualizer({
   };
 
   const handleDownload = (): void => {
-    const url = compose();
+    let url: string | null;
+    try {
+      url = compose();
+    } catch {
+      setMessage('Tego zdjęcia nie można zapisać do pliku. Wgraj własne zdjęcie działki.');
+      return;
+    }
     if (!url) {
       setMessage('Najpierw wczytaj zdjęcie.');
       return;
@@ -460,7 +482,7 @@ export function YardVisualizer({
                     pushDataLayer('yard_sample_select', { sample: preset.id });
                   }}
                 >
-                  <img src={preset.beforeSrc} alt="" width={1400} height={787} />
+                  <img src={samplePhotoUrl(preset.id, assetsBase)} alt="" width={1400} height={787} />
                   <span>{index === 0 ? 'Podjazd' : 'Trawnik'}</span>
                 </button>
               ))}
@@ -543,8 +565,8 @@ export function YardVisualizer({
         </div>
         <div className="panel-foot">
           <p className="price-line">
-            <small>Orientacyjna cena brutto</small>
-            <strong>{formatRange(price.rangeLow, price.rangeHigh)}</strong>
+            <small>{PRICE_CAPTIONS[priceMode]}</small>
+            <strong>{formatPrice(price, priceMode)}</strong>
           </p>
           <button type="button" className="button button-primary button-wide" onClick={onRequestQuote}>
             Odbierz wycenę

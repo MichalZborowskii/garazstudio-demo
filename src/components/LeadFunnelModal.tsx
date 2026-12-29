@@ -1,8 +1,12 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { buildEnhancedConversion, pushDataLayer, toE164 } from '../engine/analytics';
-import { formatRange } from '../engine/format';
-import { calculateLeadScore } from '../engine/pricing';
+import { PRICE_CAPTIONS, formatPrice } from '../engine/format';
+import { submitLead } from '../engine/leadSubmission';
+import { SubmitError } from '../engine/postJson';
+import { printProjectCard } from '../engine/printIsolated';
+import { calculateLeadScore, toLeadPrice } from '../engine/pricing';
+import type { TenantConfig } from '../engine/tenantConfig';
 import { SITE_LABELS, TIMING_LABELS, VOIVODESHIPS } from '../engine/types';
 import type {
   GarageConfig,
@@ -13,7 +17,6 @@ import type {
   VoivodeshipId,
 } from '../engine/types';
 import { CheckIcon, PrintIcon } from './Icons';
-import { PrintSheet } from './PrintSheet';
 import { Choice, Modal, TextField } from './ui';
 import { isValidEmail, isValidPhone } from './validation';
 
@@ -25,14 +28,17 @@ export interface LeadIntent {
 interface LeadFunnelModalProps {
   config: GarageConfig;
   price: PriceBreakdown;
+  tenant: TenantConfig;
+  /** Link do projektu albo null, gdy producent go wyłączył. */
+  projectUrl: string | null;
   snapshot: string;
   hasYardPhoto: boolean;
   intent: LeadIntent;
   onIntentChange: (intent: LeadIntent) => void;
   onVoivodeshipChange: (voivodeship: VoivodeshipId) => void;
   onLead: (lead: LeadPayload) => void;
-  /** Zamyka okno i pokazuje maila oraz dane do CRM z tego zapytania. */
-  onShowOutput: () => void;
+  /** Zamyka okno i pokazuje maila oraz dane do CRM z tego zapytania. Tylko na stronie sprzedażowej. */
+  onShowOutput?: (() => void) | undefined;
   onClose: () => void;
 }
 
@@ -42,9 +48,8 @@ type Errors = Partial<Record<FieldName, string>>;
 
 const DEMO_CODE = '1234';
 
-/** Zapytanie dostaje tylko właściciel strony. Po wdrożeniu stoi tu nazwa jego firmy. */
-const RECIPIENT = { id: 'przykladowy-producent', name: 'Przykładowy Producent' } as const;
-const CONSENT_TEXT = `Zgadzam się, aby firma ${RECIPIENT.name} skontaktowała się ze mną telefonicznie i mailowo w sprawie oferty na ten garaż. Zgodę mogę wycofać w każdej chwili.`;
+const consentText = (recipient: string): string =>
+  `Zgadzam się, aby firma ${recipient} skontaktowała się ze mną telefonicznie i mailowo w sprawie oferty na ten garaż. Zgodę mogę wycofać w każdej chwili.`;
 
 const TIMING_OPTIONS = (Object.keys(TIMING_LABELS) as PurchaseTiming[]).map((value) => ({
   value,
@@ -60,9 +65,17 @@ function formatPostalCode(value: string): string {
   return digits.length > 2 ? `${digits.slice(0, 2)}-${digits.slice(2)}` : digits;
 }
 
+/** Losowa końcówka rozdziela dwa zapytania wysłane w tej samej milisekundzie. */
+function createLeadId(now: Date): string {
+  const suffix = Math.floor(Math.random() * 36 ** 3).toString(36).padStart(3, '0');
+  return `GS-${now.getTime().toString(36)}${suffix}`.toUpperCase();
+}
+
 export function LeadFunnelModal({
   config,
   price,
+  tenant,
+  projectUrl,
   snapshot,
   hasYardPhoto,
   intent,
@@ -81,7 +94,18 @@ export function LeadFunnelModal({
   const [code, setCode] = useState('');
   const [errors, setErrors] = useState<Errors>({});
   const [lead, setLead] = useState<LeadPayload | null>(null);
+  const [honeypot, setHoneypot] = useState('');
+  const [isSending, setIsSending] = useState(false);
+  const [sendError, setSendError] = useState('');
+  const isSendingRef = useRef(false);
+  /** Ponowna wysyłka tych samych danych ma ten sam numer, więc serwer rozpozna powtórkę. */
+  const attemptRef = useRef<{ key: string; leadId: string } | null>(null);
+  const isLive = Boolean(tenant.leadEndpoint);
+  const needsCode = !isLive || tenant.requireDemoSms === true;
   const consentId = useId();
+  /** Zapytanie dostaje tylko właściciel strony. */
+  const recipient = { id: tenant.id, name: tenant.recipientLabel };
+  const consent = consentText(recipient.name);
   const voivodeshipId = useId();
 
   /** Komunikat o błędzie znika, gdy użytkownik zaczyna poprawiać pole. */
@@ -113,71 +137,109 @@ export function LeadFunnelModal({
     if (!hasConsent) next.consent = 'Bez tej zgody producent nie może się odezwać.';
     setErrors(next);
     if (Object.keys(next).length > 0) return;
-    pushDataLayer('lead_step_complete', { step: 2 });
+    if (!sendError) pushDataLayer('lead_step_complete', { step: 2 });
+    if (!needsCode) {
+      void finish();
+      return;
+    }
     setCode('');
     setStep(3);
   };
 
-  const submitCode = async (event: FormEvent): Promise<void> => {
+  const submitCode = (event: FormEvent): void => {
     event.preventDefault();
     if (code !== DEMO_CODE) {
       setErrors({ code: 'Kod się nie zgadza. Wpisz 1234.' });
       return;
     }
     setErrors({});
+    void finish();
+  };
+
+  const createLead = (): LeadPayload => {
     const now = new Date();
+    // Kod 1234 niczego nie potwierdza, więc prawdziwe zapytanie nigdy nie udaje sprawdzonego numeru.
+    const smsVerified = !isLive;
     const { score, label } = calculateLeadScore({
       ...intent,
       totalGross: price.totalGross,
-      smsVerified: true,
+      smsVerified,
       hasYardPhoto,
     });
-    const created: LeadPayload = {
-      lead_id: `GS-${now.getTime().toString(36).toUpperCase()}`,
+    const key = JSON.stringify([firstName, phone, email, postalCode, intent, config]);
+    if (attemptRef.current?.key !== key) attemptRef.current = { key, leadId: createLeadId(now) };
+    return {
+      lead_id: attemptRef.current.leadId,
       created_at: now.toISOString(),
-      mode: 'demo',
+      mode: isLive ? 'live' : 'demo',
       contact: { first_name: firstName.trim(), phone: toE164(phone), email: email.trim() },
       location: { voivodeship: config.voivodeship, postal_code: postalCode },
       intent: { timing: intent.timing, site_status: intent.siteStatus, has_yard_photo: hasYardPhoto },
-      recipient: RECIPIENT,
-      consent: { phone_and_email_contact: true, text: CONSENT_TEXT, given_at: now.toISOString() },
-      sms_verified: true,
+      recipient,
+      consent: { phone_and_email_contact: true, text: consent, given_at: now.toISOString() },
+      sms_verified: smsVerified,
       lead_score: score,
       lead_label: label,
-      price: {
-        range_low: price.rangeLow,
-        range_high: price.rangeHigh,
-        total_gross: price.totalGross,
-        currency: 'PLN',
-      },
+      price: toLeadPrice(price, tenant.priceMode),
+      project_url: projectUrl,
       configuration: config,
     };
+  };
+
+  /** Wysyła zapytanie, a w wersji pokazowej tylko je składa. Konwersję liczymy dopiero po sukcesie. */
+  const finish = async (): Promise<void> => {
+    if (isSendingRef.current) return;
+    const created = createLead();
+    if (isLive) {
+      isSendingRef.current = true;
+      setIsSending(true);
+      setSendError('');
+      try {
+        await submitLead({ tenant, lead: created, price, snapshot, honeypot });
+      } catch (error) {
+        const isKnown = error instanceof SubmitError;
+        if (!isKnown) console.error('Nie udało się przygotować zapytania.', error);
+        setSendError(isKnown ? error.message : 'Nie udało się wysłać zapytania. Spróbuj ponownie.');
+        pushDataLayer('lead_send_error', { status: isKnown ? error.status : null });
+        return;
+      } finally {
+        isSendingRef.current = false;
+        setIsSending(false);
+      }
+    }
     setLead(created);
     setStep('done');
     onLead(created);
-    pushDataLayer('lead_sms_verified', { lead_id: created.lead_id });
+    if (!isLive) pushDataLayer('lead_sms_verified', { lead_id: created.lead_id });
     // Wartością konwersji jest cena projektu, więc reklamy mogą szukać droższych garaży.
-    const { event: eventName, ...payload } = await buildEnhancedConversion(created, price.totalGross);
-    pushDataLayer(eventName, { ...payload, lead_score: score });
+    const { event: eventName, ...payload } = await buildEnhancedConversion(created, created.price.total_gross);
+    pushDataLayer(eventName, { ...payload, lead_score: created.lead_score });
   };
 
   const summary: ReactNode = (
     <div className="lead-summary">
       {snapshot && <img src={snapshot} alt="Twój garaż, widok z przodu" width={1200} height={750} />}
       <p>
-        <small>Orientacyjna cena brutto z transportem</small>
-        <strong>{formatRange(price.rangeLow, price.rangeHigh)}</strong>
+        <small>{PRICE_CAPTIONS[tenant.priceMode]}</small>
+        <strong>{formatPrice(price, tenant.priceMode)}</strong>
       </p>
     </div>
   );
 
-  const title = step === 'done' ? 'Numer potwierdzony' : 'Wycena Twojego garażu';
+  const doneTitle = isLive ? 'Zapytanie wysłane' : 'Numer potwierdzony';
+  const title = step === 'done' ? doneTitle : 'Wycena Twojego garażu';
+  const sendLabel = sendError ? 'Spróbuj ponownie' : 'Wyślij zapytanie';
+  const sendStatus = sendError && (
+    <p className="send-error" role="alert">
+      {sendError}
+    </p>
+  );
 
   return (
     <Modal title={title} onClose={onClose} closeOnBackdrop={false} className="modal-lead">
       {step !== 'done' && (
         <p className="step-count" aria-live="polite">
-          Krok {step} z 3
+          Krok {step} z {needsCode ? 3 : 2}
         </p>
       )}
 
@@ -284,28 +346,45 @@ export function LeadFunnelModal({
               }}
             />
             <div>
-              <label htmlFor={consentId}>{CONSENT_TEXT}</label>
+              <label htmlFor={consentId}>{consent}</label>
               {errors.consent && <p className="error">{errors.consent}</p>}
             </div>
           </div>
+          <div className="trap" aria-hidden="true">
+            <label>
+              Nie wypełniaj tego pola
+              <input
+                type="text"
+                name="website"
+                tabIndex={-1}
+                autoComplete="off"
+                value={honeypot}
+                onChange={(event) => setHoneypot(event.currentTarget.value)}
+              />
+            </label>
+          </div>
           <p className="hint">
-            Wizualizację i cenę masz bez tej zgody. Dane dostanie tylko {RECIPIENT.name}, żeby przygotować ofertę.
+            {tenant.priceMode === 'hidden' ? 'Wizualizację masz' : 'Wizualizację i cenę masz'} bez tej zgody. Dane dostanie tylko {recipient.name}, żeby przygotować ofertę.
           </p>
+          {!needsCode && sendStatus}
           <div className="cta-row">
-            <button type="button" className="button" onClick={() => setStep(1)}>
+            <button type="button" className="button" disabled={isSending} onClick={() => setStep(1)}>
               Wstecz
             </button>
-            <button type="submit" className="button button-primary">
-              Potwierdź numer
+            <button type="submit" className="button button-primary" disabled={isSending}>
+              {needsCode ? 'Potwierdź numer' : isSending ? 'Wysyłanie...' : sendLabel}
             </button>
           </div>
         </form>
       )}
 
       {step === 3 && (
-        <form className="stack" noValidate onSubmit={(event) => void submitCode(event)}>
+        <form className="stack" noValidate onSubmit={submitCode}>
           <p>Kod SMS potwierdza, że numer {toE164(phone)} należy do Ciebie.</p>
-          <p className="notice">Tryb demo: wpisz kod 1234. Żaden SMS nie został wysłany.</p>
+          <p className="notice">
+            Tryb demo: wpisz kod 1234. Żaden SMS nie został wysłany.
+            {!isLive && ' Standardowe wdrożenie pomija ten krok.'}
+          </p>
           <TextField
             label="Kod SMS"
             className="code-input"
@@ -320,12 +399,13 @@ export function LeadFunnelModal({
               clearError('code');
             }}
           />
+          {sendStatus}
           <div className="cta-row">
-            <button type="button" className="button" onClick={() => setStep(2)}>
+            <button type="button" className="button" disabled={isSending} onClick={() => setStep(2)}>
               Zmień dane
             </button>
-            <button type="submit" className="button button-primary" disabled={code.length !== 4}>
-              Sprawdź kod
+            <button type="submit" className="button button-primary" disabled={code.length !== 4 || isSending}>
+              {isSending ? 'Wysyłanie...' : sendError ? 'Spróbuj ponownie' : 'Sprawdź kod'}
             </button>
           </div>
         </form>
@@ -337,9 +417,10 @@ export function LeadFunnelModal({
           <div className="stack">
             <p className="confirmed">
               <CheckIcon />
-              <span>
-                To demo, więc danych nigdzie nie wysłaliśmy. Po wdrożeniu zapytanie trafi od razu na Twój e-mail lub
-                do CRM.
+              <span role="status">
+                {isLive
+                  ? `Firma ${recipient.name} dostała Twoją konfigurację. Odezwie się telefonicznie albo mailowo.`
+                  : 'To demo, więc danych nigdzie nie wysłaliśmy. Po wdrożeniu zapytanie trafi od razu na e-mail producenta lub do CRM.'}
               </span>
             </p>
             <dl className="score">
@@ -352,24 +433,23 @@ export function LeadFunnelModal({
                 <dd>{lead.contact.phone}</dd>
               </div>
             </dl>
-            <div className="cta-row">
+            <div className="cta-row cta-single">
               <button
                 type="button"
                 className="button"
                 onClick={() => {
                   pushDataLayer('config_print', { lead_id: lead.lead_id });
-                  window.print();
+                  printProjectCard({ config: lead.configuration, price, tenant, snapshot, lead });
                 }}
               >
                 <PrintIcon />
-                <span>Drukuj kartę (PDF)</span>
+                <span>Drukuj kartę konfiguracji (PDF)</span>
               </button>
-              <button type="button" className="button button-primary" onClick={onShowOutput}>
-                Pokaż maila i dane
+              <button type="button" className="button button-primary" onClick={onShowOutput ?? onClose}>
+                {onShowOutput ? 'Pokaż maila i dane' : 'Zamknij'}
               </button>
             </div>
           </div>
-          <PrintSheet config={lead.configuration} price={price} snapshot={snapshot} lead={lead} />
         </div>
       )}
     </Modal>

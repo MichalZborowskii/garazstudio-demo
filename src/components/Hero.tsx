@@ -1,9 +1,9 @@
 import { SAMPLES_URL } from '../engine/types';
 
 const FACTS = [
-  { title: 'WordPress / HTML', detail: 'Wtyczka lub 1 linia kodu' },
-  { title: '5-7 dni', detail: 'Wdrożenie z\u00a0Twoim cennikiem' },
-  { title: 'Od 299 zł netto', detail: 'Bez opłat za kliknięcia' },
+  { title: '7 dachów / 16 kolorów', detail: 'Wymiary 3-12 x 3-10 m, 1-3 bramy' },
+  { title: 'WordPress .zip', detail: 'Gotowa wtyczka lub kod HTML' },
+  { title: 'Od 299 zł netto', detail: 'Miesięcznie, bez prowizji od sprzedaży' },
 ] as const;
 
 interface HeroProps {
@@ -19,8 +19,8 @@ export function Hero({ onStartDemo }: HeroProps) {
           Konfigurator garaży 3D na Twoją stronę. <span>Bez iframe.</span>
         </h1>
         <p className="hero-lead">
-          Klient sam dobiera wymiary, dach, bramy i przymierza garaż na zdjęciu swojej działki. Ty dostajesz gotową
-          specyfikację na maila lub do CRM zamiast 20 minut pytań przez telefon.
+          Klient sam dobiera wymiary i dach, ustawia bramy, drzwi i okna co do centymetra i przymierza garaż na zdjęciu
+          działki. Ty dostajesz specyfikację z rzutem 2D i linkiem do projektu na maila lub do CRM.
         </p>
         <div className="hero-actions">
           <a className="button button-primary" href="#demo" onClick={onStartDemo}>
