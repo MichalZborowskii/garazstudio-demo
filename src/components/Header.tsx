@@ -1,28 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { CloseIcon, LogoMark, MenuIcon } from './Icons';
-import type { Mode } from './ModeSwitch';
 
-export interface NavLink {
-  label: string;
-  href: string;
-  /** Tryb, który link włącza przed przewinięciem do konfiguratora. */
-  mode?: Mode;
-}
-
-export const NAV_LINKS: readonly NavLink[] = [
-  { label: 'Konfigurator', href: '#konfigurator', mode: 'configurator' },
-  { label: 'Przymiarka', href: '#konfigurator', mode: 'yard' },
-  { label: 'Przykłady', href: '#przyklady' },
-  { label: 'Pytania', href: '#pytania' },
-];
+export const NAV_LINKS = [
+  { label: 'Demo 3D', href: '#demo' },
+  { label: 'WordPress', href: '#wdrozenie' },
+  { label: 'Cennik', href: '#cennik' },
+  { label: 'FAQ', href: '#faq' },
+] as const;
 
 interface HeaderProps {
-  onModeChange: (mode: Mode) => void;
+  onOrder: () => void;
 }
 
-export function Header({ onModeChange }: HeaderProps) {
+export function Header({ onOrder }: HeaderProps) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const closeMenu = (): void => setIsMenuOpen(false);
 
   useEffect(() => {
     if (!isMenuOpen) return;
@@ -38,27 +31,30 @@ export function Header({ onModeChange }: HeaderProps) {
   return (
     <header className="header">
       <div className="header-inner">
-        <a className="brand" href="#start" onClick={() => setIsMenuOpen(false)}>
+        <a className="brand" href="#start" onClick={closeMenu}>
           <LogoMark />
           <span>GarażStudio</span>
         </a>
         <nav id="menu" aria-label="Nawigacja główna" data-open={isMenuOpen || undefined}>
-          {NAV_LINKS.map(({ label, href, mode }) => (
-            <a
-              key={label}
-              href={href}
-              onClick={() => {
-                setIsMenuOpen(false);
-                if (mode) onModeChange(mode);
-              }}
-            >
+          {NAV_LINKS.map(({ label, href }) => (
+            <a key={href} href={href} onClick={closeMenu}>
               {label}
             </a>
           ))}
+          <button
+            type="button"
+            className="button button-dark menu-cta"
+            onClick={() => {
+              closeMenu();
+              onOrder();
+            }}
+          >
+            Zamów wdrożenie
+          </button>
         </nav>
-        <a className="button button-primary header-cta" href="#konfigurator" onClick={() => onModeChange('configurator')}>
-          Wyceń garaż
-        </a>
+        <button type="button" className="button button-dark header-cta" onClick={onOrder}>
+          Zamów wdrożenie
+        </button>
         <button
           ref={menuButtonRef}
           type="button"

@@ -1,17 +1,11 @@
-import type { ReactNode } from 'react';
+import { Tabs } from './ui';
 
-export type Mode = 'configurator' | 'yard';
+export type Mode = 'configurator' | 'yard' | 'output';
 
-const MODES: readonly { id: Mode; label: ReactNode }[] = [
-  { id: 'configurator', label: '1. Konfigurator 3D' },
-  {
-    id: 'yard',
-    label: (
-      <>
-        2. Przymierz na <span className="wide-only">swoim </span>zdjęciu
-      </>
-    ),
-  },
+const MODES: readonly { value: Mode; label: string }[] = [
+  { value: 'configurator', label: '1. Konfigurator 3D' },
+  { value: 'yard', label: '2. Przymiarka na zdjęciu' },
+  { value: 'output', label: '3. Co dostaje handlowiec' },
 ];
 
 interface ModeSwitchProps {
@@ -20,13 +14,5 @@ interface ModeSwitchProps {
 }
 
 export function ModeSwitch({ mode, onChange }: ModeSwitchProps) {
-  return (
-    <div className="mode-switch" role="group" aria-label="Tryb pracy">
-      {MODES.map(({ id, label }) => (
-        <button key={id} type="button" aria-pressed={id === mode} onClick={() => onChange(id)}>
-          <span>{label}</span>
-        </button>
-      ))}
-    </div>
-  );
+  return <Tabs className="mode-switch" label="Część demo" value={mode} options={MODES} onChange={onChange} />;
 }

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties, InputHTMLAttributes, ReactNode } from 'react';
 import { CloseIcon } from './Icons';
 
 export interface Option<T extends string | number> {
@@ -51,6 +51,67 @@ export function Choice<T extends string | number>({
         ))}
       </div>
     </fieldset>
+  );
+}
+
+interface TabsProps<T extends string> {
+  label: string;
+  value: T;
+  options: readonly { value: T; label: string }[];
+  onChange: (value: T) => void;
+  className: string;
+}
+
+/** Równe przyciski w jednym rzędzie, które przełączają widok. */
+export function Tabs<T extends string>({ label, value, options, onChange, className }: TabsProps<T>) {
+  return (
+    <div
+      className={`tabs ${className}`}
+      style={{ '--columns': options.length } as CSSProperties}
+      role="group"
+      aria-label={label}
+    >
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={option.value === value}
+          onClick={() => onChange(option.value)}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'id' | 'onChange'> {
+  label: string;
+  error?: string | undefined;
+  onValue: (value: string) => void;
+}
+
+export function TextField({ label, error, onValue, ...input }: TextFieldProps) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label className="field-label" htmlFor={id}>
+        {label}
+      </label>
+      <input
+        id={id}
+        type="text"
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
+        onChange={(event) => onValue(event.currentTarget.value)}
+        {...input}
+      />
+      {error && (
+        <p className="error" id={`${id}-error`}>
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
 

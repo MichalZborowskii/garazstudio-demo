@@ -97,8 +97,8 @@ export function PrintSheet({ config, price, snapshot, lead }: PrintSheetProps) {
         </table>
       </div>
       <p className="print-note">
-        Wizualizacja poglądowa i cena orientacyjna. Nie stanowią oferty w rozumieniu Kodeksu cywilnego. Wybrany
-        producent: {lead.recipient.name}.
+        Wizualizacja poglądowa i cena orientacyjna. Nie stanowią oferty w rozumieniu Kodeksu cywilnego.
+        Producent: {lead.recipient.name}.
       </p>
     </div>,
     document.body,

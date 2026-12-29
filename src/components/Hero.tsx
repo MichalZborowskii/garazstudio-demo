@@ -1,41 +1,39 @@
 import { SAMPLES_URL } from '../engine/types';
-import type { Mode } from './ModeSwitch';
 
 const FACTS = [
-  { title: 'Cena brutto od razu', detail: 'z kosztem transportu' },
-  { title: 'Zdjęcie zostaje u Ciebie', detail: 'bez rejestracji i wysyłki' },
-  { title: 'Jeden wybrany producent', detail: 'bez masowych telefonów' },
+  { title: 'WordPress / HTML', detail: 'Wtyczka lub 1 linia kodu' },
+  { title: '5-7 dni', detail: 'Wdrożenie z\u00a0Twoim cennikiem' },
+  { title: 'Od 299 zł netto', detail: 'Bez opłat za kliknięcia' },
 ] as const;
 
 interface HeroProps {
-  onModeChange: (mode: Mode) => void;
+  onStartDemo: () => void;
 }
 
-export function Hero({ onModeChange }: HeroProps) {
+export function Hero({ onStartDemo }: HeroProps) {
   return (
     <section id="start" className="container hero">
       <div className="hero-text">
-        <p className="hero-kicker">Konfigurator 3D i przymiarka na zdjęciu</p>
+        <p className="kicker mono">KONFIGURATOR 3D DLA PRODUCENTÓW GARAŻY</p>
         <h1>
-          Zaprojektuj garaż <span className="nowrap">w 3D</span> <span className="nowrap">i sprawdź</span> cenę{' '}
-          <span className="nowrap">w 2 minuty</span>
+          Konfigurator garaży 3D na Twoją stronę. <span>Bez iframe.</span>
         </h1>
         <p className="hero-lead">
-          Wybierz wymiary, dach, kolory i bramę. Na koniec zobaczysz orientacyjną wycenę brutto i przymierzysz gotowy
-          model na zdjęciu swojej działki.
+          Klient sam dobiera wymiary, dach, bramy i przymierza garaż na zdjęciu swojej działki. Ty dostajesz gotową
+          specyfikację na maila lub do CRM zamiast 20 minut pytań przez telefon.
         </p>
         <div className="hero-actions">
-          <a className="button button-primary" href="#konfigurator" onClick={() => onModeChange('configurator')}>
-            Uruchom konfigurator
+          <a className="button button-primary" href="#demo" onClick={onStartDemo}>
+            Przetestuj demo na żywo
           </a>
-          <a className="button" href="#konfigurator" onClick={() => onModeChange('yard')}>
-            Przymierz na zdjęciu
+          <a className="button" href="#cennik">
+            Zobacz cennik
           </a>
         </div>
         <ul className="facts">
           {FACTS.map(({ title, detail }) => (
             <li key={title}>
-              <b>{title}</b>
+              <b className="mono">{title}</b>
               <span>{detail}</span>
             </li>
           ))}

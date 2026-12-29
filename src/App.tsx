@@ -1,20 +1,24 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { B2BInquiryModal } from './components/B2BInquiryModal';
 import { ConfigPanel } from './components/ConfigPanel';
 import { ExamplesSection } from './components/ExamplesSection';
-import { FinalCta, Footer } from './components/Footer';
+import { FaqSection } from './components/FaqSection';
+import { Footer } from './components/Footer';
 import { GarageViewport3D } from './components/GarageViewport3D';
 import type { ViewportHandle } from './components/GarageViewport3D';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
-import { FaqSection, QuoteSection, StepsSection } from './components/InfoSections';
+import { ImplementationSection } from './components/ImplementationSection';
 import { LeadFunnelModal } from './components/LeadFunnelModal';
 import type { LeadIntent } from './components/LeadFunnelModal';
-import { MarketerDrawer } from './components/MarketerDrawer';
+import { LeadOutputPreview } from './components/LeadOutputPreview';
 import { ModeSwitch } from './components/ModeSwitch';
 import type { Mode } from './components/ModeSwitch';
+import type { PlanId } from './components/plans';
+import { PricingSection } from './components/PricingSection';
 import { SectionHead } from './components/SectionHead';
 import { YardVisualizer } from './components/YardVisualizer';
-import { getEvents, pushDataLayer, subscribeEvents } from './engine/analytics';
+import { pushDataLayer } from './engine/analytics';
 import { calculatePrice } from './engine/pricing';
 import { validateAndNormalizeConfig } from './engine/rules';
 import { DEFAULT_CONFIG } from './engine/types';
@@ -27,13 +31,12 @@ export function App() {
   const [presetId, setPresetId] = useState<SamplePreset['id']>('yard-1');
   const [isYardMounted, setIsYardMounted] = useState(false);
   const [snapshot, setSnapshot] = useState<string | null>(null);
-  const [isMarketerOpen, setIsMarketerOpen] = useState(false);
+  const [inquiryPlan, setInquiryPlan] = useState<PlanId | null>(null);
   const [hasYardPhoto, setHasYardPhoto] = useState(false);
   const [intent, setIntent] = useState<LeadIntent>({ timing: 'months1to3', siteStatus: 'planned' });
   const [lead, setLead] = useState<LeadPayload | null>(null);
   const viewportRef = useRef<ViewportHandle>(null);
-  const sectionRef = useRef<HTMLElement>(null);
-  const events = useSyncExternalStore(subscribeEvents, getEvents);
+  const toolRef = useRef<HTMLDivElement>(null);
 
   const price = useMemo(() => calculatePrice(config), [config]);
 
@@ -66,15 +69,15 @@ export function App() {
     pushDataLayer('tab_view', { tab: next });
   }, []);
 
-  /** Przewija po renderze, gdy obie wersje ramy mają już docelową wysokość. */
-  const scrollToConfigurator = (): void => {
-    requestAnimationFrame(() => sectionRef.current?.scrollIntoView());
+  /** Przewija po renderze, gdy ramy zakładek mają już docelową wysokość. */
+  const scrollToTool = (): void => {
+    requestAnimationFrame(() => toolRef.current?.scrollIntoView());
   };
 
   /** Przyciski w panelu leżą pod podglądem. Na telefonie po zmianie trybu trzeba wrócić na górę ramy. */
   const switchFromPanel = (next: Mode): void => {
     changeMode(next);
-    if ((sectionRef.current?.getBoundingClientRect().top ?? 0) < -window.innerHeight / 2) scrollToConfigurator();
+    if ((toolRef.current?.getBoundingClientRect().top ?? 0) < -window.innerHeight / 2) scrollToTool();
   };
 
   const loadPreset = (preset: SamplePreset): void => {
@@ -83,7 +86,7 @@ export function App() {
     setPresetId(preset.id);
     pushDataLayer('preset_load', { preset: preset.id });
     changeMode('configurator');
-    scrollToConfigurator();
+    scrollToTool();
   };
 
   const openFunnel = (source: Mode): void => {
@@ -91,54 +94,77 @@ export function App() {
     pushDataLayer('lead_form_open', { source, price_low: price.rangeLow, price_high: price.rangeHigh });
   };
 
+  const showOutput = (): void => {
+    setSnapshot(null);
+    changeMode('output');
+    scrollToTool();
+  };
+
+  const orderDefault = (): void => setInquiryPlan('pro');
+
   return (
     <>
-      <Header onModeChange={changeMode} />
+      <Header onOrder={orderDefault} />
       <main>
-        <Hero onModeChange={changeMode} />
-        <section id="konfigurator" ref={sectionRef} className="container section section-tool">
-          <SectionHead title="Konfigurator garażu" />
-          <ModeSwitch mode={mode} onChange={changeMode} />
-          <div className="frame">
-            <div className="workspace" hidden={mode !== 'configurator'}>
-              <GarageViewport3D
-                ref={viewportRef}
-                isActive={mode === 'configurator'}
-                config={config}
-                viewKey={viewKey}
-                onGroundChange={(groundStyle) => changeConfig({ groundStyle })}
-              />
-              <ConfigPanel
-                config={config}
-                issues={issues}
-                price={price}
-                onChange={changeConfig}
-                onShowYard={() => switchFromPanel('yard')}
-                onRequestQuote={() => openFunnel('configurator')}
-              />
-            </div>
-            {isYardMounted && (
-              <div hidden={mode !== 'yard'}>
-                <YardVisualizer
-                  isActive={mode === 'yard'}
-                  config={config}
-                  price={price}
-                  presetId={presetId}
-                  onOwnPhoto={() => setHasYardPhoto(true)}
-                  onEdit={() => switchFromPanel('configurator')}
-                  onRequestQuote={() => openFunnel('yard')}
-                />
+        <Hero onStartDemo={() => changeMode('configurator')} />
+        <section id="demo" className="section section-paper">
+          <div className="container">
+            <SectionHead
+              kicker="01 / DEMO NA ŻYWO"
+              title="Przetestuj to, co zobaczy Twój klient"
+              lead="Ustaw dowolny garaż, przymierz go na zdjęciu działki, a potem sprawdź, jak gotowe zapytanie trafia do Twojego handlowca."
+            />
+            <div ref={toolRef}>
+              <ModeSwitch mode={mode} onChange={changeMode} />
+              <div className="frame">
+                <div className="workspace" hidden={mode !== 'configurator'}>
+                  <GarageViewport3D
+                    ref={viewportRef}
+                    isActive={mode === 'configurator'}
+                    config={config}
+                    viewKey={viewKey}
+                    onGroundChange={(groundStyle) => changeConfig({ groundStyle })}
+                  />
+                  <ConfigPanel
+                    config={config}
+                    issues={issues}
+                    price={price}
+                    onChange={changeConfig}
+                    onShowYard={() => switchFromPanel('yard')}
+                    onRequestQuote={() => openFunnel('configurator')}
+                  />
+                </div>
+                {isYardMounted && (
+                  <div hidden={mode !== 'yard'}>
+                    <YardVisualizer
+                      isActive={mode === 'yard'}
+                      config={config}
+                      price={price}
+                      presetId={presetId}
+                      onOwnPhoto={() => setHasYardPhoto(true)}
+                      onEdit={() => switchFromPanel('configurator')}
+                      onRequestQuote={() => openFunnel('yard')}
+                    />
+                  </div>
+                )}
+                {mode === 'output' && (
+                  <LeadOutputPreview
+                    config={config}
+                    price={price}
+                    lead={lead}
+                    onOpenForm={() => openFunnel('output')}
+                  />
+                )}
               </div>
-            )}
+            </div>
           </div>
         </section>
-        <StepsSection />
+        <ImplementationSection />
         <ExamplesSection onLoadPreset={loadPreset} />
-        <QuoteSection />
+        <PricingSection onSelect={setInquiryPlan} />
         <FaqSection />
-        <FinalCta onModeChange={changeMode} />
       </main>
-      <Footer onModeChange={changeMode} onOpenMarketer={() => setIsMarketerOpen(true)} />
+      <Footer onOrder={orderDefault} />
 
       {snapshot !== null && (
         <LeadFunnelModal
@@ -150,20 +176,11 @@ export function App() {
           onIntentChange={setIntent}
           onVoivodeshipChange={(voivodeship) => changeConfig({ voivodeship })}
           onLead={setLead}
+          onShowOutput={showOutput}
           onClose={() => setSnapshot(null)}
         />
       )}
-      {isMarketerOpen && (
-        <MarketerDrawer
-          config={config}
-          price={price}
-          intent={intent}
-          hasYardPhoto={hasYardPhoto}
-          lead={lead}
-          events={events}
-          onClose={() => setIsMarketerOpen(false)}
-        />
-      )}
+      {inquiryPlan !== null && <B2BInquiryModal initialPlan={inquiryPlan} onClose={() => setInquiryPlan(null)} />}
     </>
   );
 }

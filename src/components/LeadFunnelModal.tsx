@@ -1,9 +1,9 @@
 import { useId, useState } from 'react';
-import type { FormEvent, InputHTMLAttributes, ReactNode } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import { buildEnhancedConversion, pushDataLayer, toE164 } from '../engine/analytics';
 import { formatRange } from '../engine/format';
-import { calculateLeadScore, estimateLeadMetrics } from '../engine/pricing';
-import { MANUFACTURERS, SITE_LABELS, TIMING_LABELS, VOIVODESHIPS } from '../engine/types';
+import { calculateLeadScore } from '../engine/pricing';
+import { SITE_LABELS, TIMING_LABELS, VOIVODESHIPS } from '../engine/types';
 import type {
   GarageConfig,
   LeadPayload,
@@ -14,7 +14,8 @@ import type {
 } from '../engine/types';
 import { CheckIcon, PrintIcon } from './Icons';
 import { PrintSheet } from './PrintSheet';
-import { Choice, Modal } from './ui';
+import { Choice, Modal, TextField } from './ui';
+import { isValidEmail, isValidPhone } from './validation';
 
 export interface LeadIntent {
   timing: PurchaseTiming;
@@ -30,6 +31,8 @@ interface LeadFunnelModalProps {
   onIntentChange: (intent: LeadIntent) => void;
   onVoivodeshipChange: (voivodeship: VoivodeshipId) => void;
   onLead: (lead: LeadPayload) => void;
+  /** Zamyka okno i pokazuje maila oraz dane do CRM z tego zapytania. */
+  onShowOutput: () => void;
   onClose: () => void;
 }
 
@@ -38,6 +41,10 @@ type FieldName = 'postalCode' | 'firstName' | 'phone' | 'email' | 'consent' | 'c
 type Errors = Partial<Record<FieldName, string>>;
 
 const DEMO_CODE = '1234';
+
+/** Zapytanie dostaje tylko właściciel strony. Po wdrożeniu stoi tu nazwa jego firmy. */
+const RECIPIENT = { id: 'przykladowy-producent', name: 'Przykładowy Producent' } as const;
+const CONSENT_TEXT = `Zgadzam się, aby firma ${RECIPIENT.name} skontaktowała się ze mną telefonicznie i mailowo w sprawie oferty na ten garaż. Zgodę mogę wycofać w każdej chwili.`;
 
 const TIMING_OPTIONS = (Object.keys(TIMING_LABELS) as PurchaseTiming[]).map((value) => ({
   value,
@@ -53,40 +60,6 @@ function formatPostalCode(value: string): string {
   return digits.length > 2 ? `${digits.slice(0, 2)}-${digits.slice(2)}` : digits;
 }
 
-function consentText(manufacturer: string): string {
-  return `Zgadzam się, aby ${manufacturer} skontaktował się ze mną telefonicznie i mailowo w sprawie oferty na ten garaż. Zgodę mogę wycofać w każdej chwili.`;
-}
-
-interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'id' | 'onChange'> {
-  label: string;
-  error?: string | undefined;
-  onValue: (value: string) => void;
-}
-
-function TextField({ label, error, onValue, ...input }: TextFieldProps) {
-  const id = useId();
-  return (
-    <div className="field">
-      <label className="field-label" htmlFor={id}>
-        {label}
-      </label>
-      <input
-        id={id}
-        type="text"
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-error` : undefined}
-        onChange={(event) => onValue(event.currentTarget.value)}
-        {...input}
-      />
-      {error && (
-        <p className="error" id={`${id}-error`}>
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
-
 export function LeadFunnelModal({
   config,
   price,
@@ -96,11 +69,11 @@ export function LeadFunnelModal({
   onIntentChange,
   onVoivodeshipChange,
   onLead,
+  onShowOutput,
   onClose,
 }: LeadFunnelModalProps) {
   const [step, setStep] = useState<Step>(1);
   const [postalCode, setPostalCode] = useState('');
-  const [manufacturerId, setManufacturerId] = useState(MANUFACTURERS[0]?.id ?? '');
   const [firstName, setFirstName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -111,18 +84,9 @@ export function LeadFunnelModal({
   const consentId = useId();
   const voivodeshipId = useId();
 
-  const manufacturer = MANUFACTURERS.find((m) => m.id === manufacturerId) ?? MANUFACTURERS[0];
-  const consent = consentText(manufacturer?.name ?? '');
-
   /** Komunikat o błędzie znika, gdy użytkownik zaczyna poprawiać pole. */
   const clearError = (field: FieldName): void => {
     setErrors(({ [field]: _removed, ...rest }) => rest);
-  };
-
-  /** Zmiana odbiorcy unieważnia zgodę, bo dotyczyła innej, nazwanej firmy. */
-  const selectManufacturer = (id: string): void => {
-    setManufacturerId(id);
-    setHasConsent(false);
   };
 
   const submitIntent = (event: FormEvent): void => {
@@ -144,12 +108,12 @@ export function LeadFunnelModal({
     event.preventDefault();
     const next: Errors = {};
     if (firstName.trim().length < 2) next.firstName = 'Wpisz imię.';
-    if (!/^\+48[1-9]\d{8}$/.test(toE164(phone))) next.phone = 'Wpisz 9 cyfr numeru telefonu.';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) next.email = 'Sprawdź adres e-mail.';
+    if (!isValidPhone(phone)) next.phone = 'Wpisz 9 cyfr numeru telefonu.';
+    if (!isValidEmail(email)) next.email = 'Sprawdź adres e-mail.';
     if (!hasConsent) next.consent = 'Bez tej zgody producent nie może się odezwać.';
     setErrors(next);
     if (Object.keys(next).length > 0) return;
-    pushDataLayer('lead_step_complete', { step: 2, manufacturer: manufacturerId });
+    pushDataLayer('lead_step_complete', { step: 2 });
     setCode('');
     setStep(3);
   };
@@ -175,8 +139,8 @@ export function LeadFunnelModal({
       contact: { first_name: firstName.trim(), phone: toE164(phone), email: email.trim() },
       location: { voivodeship: config.voivodeship, postal_code: postalCode },
       intent: { timing: intent.timing, site_status: intent.siteStatus, has_yard_photo: hasYardPhoto },
-      recipient: { id: manufacturer?.id ?? '', name: manufacturer?.name ?? '' },
-      consent: { phone_and_email_contact: true, text: consent, given_at: now.toISOString() },
+      recipient: RECIPIENT,
+      consent: { phone_and_email_contact: true, text: CONSENT_TEXT, given_at: now.toISOString() },
       sms_verified: true,
       lead_score: score,
       lead_label: label,
@@ -192,10 +156,8 @@ export function LeadFunnelModal({
     setStep('done');
     onLead(created);
     pushDataLayer('lead_sms_verified', { lead_id: created.lead_id });
-    const { event: eventName, ...payload } = await buildEnhancedConversion(
-      created,
-      estimateLeadMetrics(price.totalGross).exclusiveLeadPrice,
-    );
+    // Wartością konwersji jest cena projektu, więc reklamy mogą szukać droższych garaży.
+    const { event: eventName, ...payload } = await buildEnhancedConversion(created, price.totalGross);
     pushDataLayer(eventName, { ...payload, lead_score: score });
   };
 
@@ -267,7 +229,7 @@ export function LeadFunnelModal({
               onChange={(siteStatus) => onIntentChange({ ...intent, siteStatus })}
             />
             <button type="submit" className="button button-primary">
-              Dalej: wybierz producenta
+              Dalej: dane kontaktowe
             </button>
           </div>
         </form>
@@ -275,25 +237,6 @@ export function LeadFunnelModal({
 
       {step === 2 && (
         <form className="stack" noValidate onSubmit={submitContact}>
-          <fieldset className="field">
-            <legend className="field-label">Kto ma przygotować ofertę?</legend>
-            <div className="makers">
-              {MANUFACTURERS.map((option) => (
-                <label key={option.id} className="maker">
-                  <input
-                    type="radio"
-                    name="manufacturer"
-                    checked={option.id === manufacturerId}
-                    onChange={() => selectManufacturer(option.id)}
-                  />
-                  <span className="maker-face">
-                    <b>{option.name}</b>
-                    <small>{option.scope}</small>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
           <TextField
             label="Imię"
             value={firstName}
@@ -341,12 +284,12 @@ export function LeadFunnelModal({
               }}
             />
             <div>
-              <label htmlFor={consentId}>{consent}</label>
+              <label htmlFor={consentId}>{CONSENT_TEXT}</label>
               {errors.consent && <p className="error">{errors.consent}</p>}
             </div>
           </div>
           <p className="hint">
-            Wizualizację i cenę masz bez tej zgody. Dane dostanie tylko {manufacturer?.name}, żeby przygotować ofertę.
+            Wizualizację i cenę masz bez tej zgody. Dane dostanie tylko {RECIPIENT.name}, żeby przygotować ofertę.
           </p>
           <div className="cta-row">
             <button type="button" className="button" onClick={() => setStep(1)}>
@@ -395,31 +338,24 @@ export function LeadFunnelModal({
             <p className="confirmed">
               <CheckIcon />
               <span>
-                To demo, więc danych nigdzie nie wysłaliśmy. Po wdrożeniu zgłoszenie trafi od razu do firmy{' '}
-                {lead.recipient.name}.
+                To demo, więc danych nigdzie nie wysłaliśmy. Po wdrożeniu zapytanie trafi od razu na Twój e-mail lub
+                do CRM.
               </span>
             </p>
             <dl className="score">
               <div>
-                <dt>Punktacja</dt>
-                <dd>{lead.lead_score} / 100</dd>
-              </div>
-              <div>
-                <dt>Ocena</dt>
-                <dd>{lead.lead_label}</dd>
-              </div>
-              <div>
-                <dt>Numer</dt>
+                <dt>Numer zapytania</dt>
                 <dd>{lead.lead_id}</dd>
+              </div>
+              <div>
+                <dt>Telefon</dt>
+                <dd>{lead.contact.phone}</dd>
               </div>
             </dl>
             <div className="cta-row">
-              <button type="button" className="button" onClick={onClose}>
-                Wróć do garażu
-              </button>
               <button
                 type="button"
-                className="button button-primary"
+                className="button"
                 onClick={() => {
                   pushDataLayer('config_print', { lead_id: lead.lead_id });
                   window.print();
@@ -428,12 +364,11 @@ export function LeadFunnelModal({
                 <PrintIcon />
                 <span>Drukuj kartę (PDF)</span>
               </button>
+              <button type="button" className="button button-primary" onClick={onShowOutput}>
+                Pokaż maila i dane
+              </button>
             </div>
           </div>
-          <details className="json-details">
-            <summary>Dane zgłoszenia (JSON)</summary>
-            <pre tabIndex={0}>{JSON.stringify(lead, null, 2)}</pre>
-          </details>
           <PrintSheet config={lead.configuration} price={price} snapshot={snapshot} lead={lead} />
         </div>
       )}
