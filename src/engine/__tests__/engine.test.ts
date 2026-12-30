@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import demoTenant from '../../../public/tenants/demo.json';
-import { ConfigPanel } from '../../components/ConfigPanel';
+import { ConfigPanel, PriceBreakdownList } from '../../components/ConfigPanel';
 import { FloorPlan2D } from '../../components/FloorPlan2D';
 import { LeadOutputPreview } from '../../components/LeadOutputPreview';
 import { PrintSheetContent } from '../../components/PrintSheet';
@@ -35,6 +35,7 @@ import {
   updateGate,
   updateOpening,
 } from '../layout';
+import { DEFAULT_PLACEMENT, garageBounds } from '../photoMatch';
 import { calculateLeadScore, calculatePrice, estimateLeadMetrics, toLeadPrice } from '../pricing';
 import { validateAndNormalizeConfig } from '../rules';
 import { buildShareUrl, decodeConfigFromQuery, encodeConfigToQuery } from '../shareLink';
@@ -622,6 +623,7 @@ describe('widoki', () => {
   );
   const price = calculatePrice(config);
   const noop = (): void => undefined;
+  const noImage = { url: '', isYard: false };
   const projectUrl = 'https://example.com/?cfg=abc';
 
   const render = (priceMode: PriceMode): string => {
@@ -644,8 +646,8 @@ describe('widoki', () => {
         onShowYard: noop,
         onRequestQuote: noop,
       }),
-      createElement(LeadOutputPreview, { config, price, tenant, projectUrl, lead: null, onOpenForm: noop }),
-      createElement(PrintSheetContent, { config, price, tenant, snapshot: '', lead }),
+      createElement(LeadOutputPreview, { config, price, tenant, projectUrl, lead: null, leadSnapshot: null, onCapture: () => noImage, onOpenForm: noop }),
+      createElement(PrintSheetContent, { config, price, tenant, snapshot: noImage, lead }),
     ]
       .map((element) => renderToStaticMarkup(element))
       .join('');
@@ -686,8 +688,64 @@ describe('widoki', () => {
     expect(plain(render('range'))).toContain(`${price.rangeHigh}zł`);
   });
 
+  it('widełki nie zdradzają klientowi dokładnej ceny w panelu ani na karcie', () => {
+    const tenant = tenantWith({ priceMode: 'range' });
+    const lead = {
+      lead_id: 'GS-1',
+      created_at: '2026-01-01T10:00:00.000Z',
+      mode: 'demo' as const,
+      recipient: { id: 'demo', name: 'Producent' },
+      project_url: null,
+    };
+    // Panel z rozwiniętym rozbiciem i karta do druku mają te same pozycje co w trybie `exact`, ale bez kwot.
+    const card = renderToStaticMarkup(createElement(PrintSheetContent, { config, price, tenant, snapshot: noImage, lead }));
+    const panel = renderToStaticMarkup(createElement(PriceBreakdownList, { price, hasAmounts: false }));
+    for (const html of [card, panel]) {
+      const plain = html.replace(/[\s\u00a0\u202f]/gu, '');
+      expect(html).toContain(price.items[0]!.label);
+      for (const { amount } of price.items) expect(plain).not.toContain(`>${amount}zł`);
+      expect(plain).not.toContain(`${price.totalGross}zł`);
+    }
+    expect(renderToStaticMarkup(createElement(PriceBreakdownList, { price, hasAmounts: true }))).toMatch(/\d\s*zł/u);
+  });
+
+  it('brama uchylna wystaje na rzucie przed front, a segmentowa chowa się w środku', () => {
+    // Rysunek ma oś y skierowaną na zewnątrz ściany, więc wysunięcie to dodatni dolny brzeg prostokąta.
+    const outerEdge = (type: GateItem['type']): number => {
+      const plan = normalize(basic({ wallHeight: 2.5, gates: [gate({ type })] }));
+      const html = renderToStaticMarkup(createElement(FloorPlan2D, { config: plan }));
+      const [, y, height] = /<rect x="0" y="([-\d.]+)" width="[\d.]+" height="([\d.]+)" stroke=/.exec(html)!;
+      return Number(y) + Number(height);
+    };
+    expect(outerEdge('upAndOver')).toBeCloseTo(50);
+    expect(outerEdge('sectional')).toBeLessThan(0);
+  });
+
   it('link do projektu trafia do maila i na wydruk', () => {
     expect(render('range').split(`href="${projectUrl}"`)).toHaveLength(3);
+  });
+});
+
+describe('przymiarka na zdjęciu', () => {
+  const PORTRAIT = 9 / 16;
+  const LANDSCAPE = 16 / 9;
+
+  it('mieści garaż na pionowym zdjęciu z telefonu', () => {
+    const { left, right } = garageBounds(DEFAULT_CONFIG, DEFAULT_PLACEMENT, PORTRAIT);
+    expect(left).toBeGreaterThan(-1);
+    expect(right).toBeLessThan(1);
+    // Bez dopasowania ten sam garaż wychodzi poza oba brzegi zdjęcia.
+    const fit = PORTRAIT / 1.35;
+    const raw = garageBounds(DEFAULT_CONFIG, { ...DEFAULT_PLACEMENT, scale: DEFAULT_PLACEMENT.scale / fit }, PORTRAIT);
+    expect(raw.left).toBeLessThan(-1);
+    expect(raw.right).toBeGreaterThan(1);
+  });
+
+  it('nie zmienia skali na zdjęciach poziomych', () => {
+    const wide = garageBounds(DEFAULT_CONFIG, DEFAULT_PLACEMENT, LANDSCAPE);
+    const edge = garageBounds(DEFAULT_CONFIG, DEFAULT_PLACEMENT, 1.35);
+    // Pole widzenia jest stałe w pionie, więc przy tej samej skali wysokość garażu jest identyczna.
+    expect(wide.top - wide.bottom).toBeCloseTo(edge.top - edge.bottom);
   });
 });
 

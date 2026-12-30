@@ -12,9 +12,9 @@ import type { AllWallSide, CarportWallFill, GarageConfig, GateItem, OpeningItem 
 const CM = 100;
 /** Grubość ściany na rysunku. Prawdziwa blacha byłaby niewidoczna. */
 const WALL = 12;
-const INK = '#101214';
-const MUTED = '#4B525C';
-const LIGHT = '#C3C8CF';
+const INK = '#111820';
+const MUTED = '#4A5663';
+const LIGHT = '#B5C0CB';
 
 /** Kierunek "w prawo" i kierunek na zewnątrz dla każdej ściany. */
 const AXES: Record<AllWallSide, readonly [number, number, number, number]> = {
@@ -48,7 +48,7 @@ function GateSymbol({ gate }: { gate: GateItem }) {
   const wicket = gate.hasWicket && (
     <path
       d={gate.type === 'doubleLeaf' ? `M${w * 0.75 - 38} ${-WALL / 2}h76` : `M${w / 2 - 42} ${-WALL / 2}h84`}
-      stroke="#C2410C"
+      stroke="#1B4B7A"
       strokeWidth="8"
     />
   );
@@ -112,7 +112,7 @@ function CarportPlan({ config }: { config: GarageConfig }) {
   const postX = outer - side * (WALL + post / 2 + 1);
   return (
     <>
-      <rect x={Math.min(wall, outer)} y={-half} width={config.carportWidth * CM} height={2 * half} fill="#F6F6F4" />
+      <rect x={Math.min(wall, outer)} y={-half} width={config.carportWidth * CM} height={2 * half} fill="#EEF1F4" />
       <path d={`M${wall} ${half - inset}H${outer}`} {...FILL_STROKES[config.carportFrontWall]} />
       <path d={`M${wall} ${inset - half}H${outer}`} {...FILL_STROKES[config.carportBackWall]} />
       <path d={`M${outer - side * inset} ${-half}V${half}`} {...FILL_STROKES[config.carportSideWall]} />

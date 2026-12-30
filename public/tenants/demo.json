@@ -1,6 +1,7 @@
 {
   "id": "demo",
   "brandName": "GarażStudio",
+  "accentColor": "#1B4B7A",
   "priceMode": "range",
   "recipientLabel": "Przykładowy Producent",
   "features": {

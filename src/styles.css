@@ -1,16 +1,22 @@
 :root {
-  --bg: #f6f6f4;
+  --bg: #eef1f4;
   --surface: #ffffff;
-  --line: #e2e4e8;
-  --line-strong: #c3c8cf;
-  --ink: #101214;
-  --muted: #4b525c;
-  --accent: #c2410c;
-  --accent-dark: #9a3412;
-  --accent-soft: #fbf1ec;
+  --ink: #111820;
+  --muted: #4a5663;
+  --accent: #1b4b7a;
+  --accent-dark: #13375a;
+  --accent-soft: #e8f0f8;
+  --accent-line: #b5cbe0;
+  /* Tekst na kolorze akcentu. Przy jasnym kolorze producenta zmienia go `accent.ts`. */
+  --on-accent: #ffffff;
+  --line: #d3dae1;
+  --line-strong: #7f8c99;
   --danger: #b42318;
-  --dark-line: #2b2f35;
-  --dark-muted: #a3aab4;
+  --header-bg: #121a24;
+  --header-ink: #f8fafc;
+  --header-muted: #b6c2cf;
+  --header-line: #233040;
+  --accent-on-dark: #8cb9e3;
   --radius: 4px;
   --radius-card: 6px;
   --header: 64px;
@@ -139,13 +145,19 @@ a {
   background: var(--bg);
 }
 
+.label-short {
+  display: none;
+}
+
 .kicker {
   font-size: 0.8125rem;
   line-height: 1.4;
   color: var(--muted);
 }
 
-.section h2 {
+/* Bez `.section h2`, bo okna z formularzami leżą w środku sekcji i mają mniejszy tytuł. */
+.section-head h2,
+.split-text h2 {
   margin-top: 10px;
   font-size: 2.125rem;
   font-weight: 600;
@@ -193,8 +205,7 @@ a {
   background: var(--surface);
 }
 
-.card h3,
-.ads-bar h3 {
+.card h3 {
   font-size: 1.1875rem;
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -237,8 +248,15 @@ a {
   position: sticky;
   top: 0;
   z-index: 20;
-  background: var(--surface);
-  border-bottom: 1px solid var(--line);
+  --logo-accent: var(--accent-on-dark);
+  background: var(--header-bg);
+  border-bottom: 1px solid var(--header-line);
+  color: var(--header-ink);
+}
+
+.header :focus-visible,
+.dark :focus-visible {
+  outline-color: var(--accent-on-dark);
 }
 
 .header-inner {
@@ -264,6 +282,10 @@ a {
   white-space: nowrap;
 }
 
+.header .brand {
+  color: var(--header-ink);
+}
+
 .header nav {
   justify-self: center;
   display: flex;
@@ -275,18 +297,20 @@ a {
   border-radius: var(--radius);
   font-size: 0.9375rem;
   font-weight: 500;
-  color: var(--muted);
+  color: var(--header-muted);
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .header nav a:hover {
-  color: var(--ink);
+  color: var(--header-ink);
 }
 
 .header .header-cta {
   justify-self: end;
   min-height: 40px;
   padding-inline: 18px;
+  white-space: nowrap;
 }
 
 .header .menu-button {
@@ -294,8 +318,8 @@ a {
   justify-self: end;
 }
 
-.header .menu-cta {
-  display: none;
+.header .menu-button:hover {
+  background: var(--header-line);
 }
 
 /* ---------- Pierwszy ekran ---------- */
@@ -504,8 +528,8 @@ a {
 }
 
 .mode-switch button[aria-pressed='true'] {
-  background: var(--ink);
-  color: #ffffff;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 /* `clip` zamiast `hidden`, bo `hidden` wyłącza przyklejony podgląd na telefonie. */
@@ -576,21 +600,21 @@ a {
 
 .dark {
   overflow: hidden;
-  background: var(--ink);
-  color: #ffffff;
+  background: var(--header-bg);
+  color: var(--header-ink);
 }
 
 .dark-tabs {
-  border-bottom: 1px solid var(--dark-line);
+  border-bottom: 1px solid var(--header-line);
 }
 
 .dark-tabs button {
   font-size: 0.875rem;
-  color: var(--dark-muted);
+  color: var(--header-muted);
 }
 
 .dark-tabs button + button {
-  border-left-color: var(--dark-line);
+  border-left-color: var(--header-line);
 }
 
 .dark-tabs button:hover {
@@ -599,14 +623,13 @@ a {
 
 .dark-tabs button[aria-pressed='true'] {
   color: #ffffff;
-  box-shadow: inset 0 -2px 0 var(--accent);
+  box-shadow: inset 0 -2px 0 var(--accent-on-dark);
 }
 
-/* Wysokość rzędu ustala mail po lewej. Dane przewijają się w środku panelu. */
+/* Dane przewijają się w środku panelu. */
 .dark-body {
-  flex: 1 1 0px;
+  height: 380px;
   min-width: 0;
-  min-height: 0;
   max-width: 100%;
   max-height: none;
   margin: 0;
@@ -617,15 +640,15 @@ a {
   font-family: var(--mono);
   font-size: 0.78125rem;
   line-height: 1.6;
-  scrollbar-color: #5b626c transparent;
+  scrollbar-color: #4c5d70 transparent;
   scrollbar-width: thin;
 }
 
 .dark-note {
   padding: 14px 24px;
-  border-top: 1px solid var(--dark-line);
+  border-top: 1px solid var(--header-line);
   font-size: 0.8125rem;
-  color: var(--dark-muted);
+  color: var(--header-muted);
 }
 
 .dark .button-on-dark {
@@ -644,12 +667,12 @@ a {
 }
 
 .events li + li {
-  border-top: 1px solid var(--dark-line);
+  border-top: 1px solid var(--header-line);
 }
 
 .events time,
 .events span {
-  color: var(--dark-muted);
+  color: var(--header-muted);
 }
 
 .events b {
@@ -659,6 +682,83 @@ a {
 .events span {
   grid-column: 2;
   overflow-wrap: anywhere;
+}
+
+.project-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 24px;
+  border-left: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.project-card h3 {
+  font-size: 1.1875rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+
+.project-card-head p {
+  margin-top: 4px;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+/* Rysunek zajmuje wysokość, która zostaje obok maila, więc obie kolumny kończą się równo. */
+.project-card-plan {
+  flex: 1 1 auto;
+  display: grid;
+  place-items: center;
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.project-card-plan .plan-drawing {
+  max-height: 420px;
+}
+
+.tech {
+  grid-column: 1 / -1;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+}
+
+.tech summary,
+.light-group summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.tech summary::-webkit-details-marker,
+.light-group summary::-webkit-details-marker {
+  display: none;
+}
+
+.tech summary {
+  min-height: 52px;
+  padding: 8px 24px;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.tech summary svg,
+.light-group summary svg {
+  flex: none;
+  transform: rotate(180deg);
+}
+
+.tech[open] summary svg,
+.light-group[open] summary svg {
+  transform: none;
 }
 
 /* ---------- Układ roboczy ---------- */
@@ -731,7 +831,7 @@ a {
 
 .panel-tabs button[aria-selected='true'] {
   background: var(--surface);
-  color: var(--ink);
+  color: var(--accent);
   box-shadow: inset 0 2px 0 var(--accent);
 }
 
@@ -925,13 +1025,13 @@ a {
 
 .choice-item:hover .choice-face,
 .finish:hover .finish-face {
-  border-color: var(--ink);
+  border-color: var(--accent);
 }
 
 .choice-item input:checked + .choice-face {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: #ffffff;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .choice-item input:focus-visible + .choice-face,
@@ -947,7 +1047,7 @@ a {
 .choice-item input:disabled + .choice-face {
   border-color: var(--line);
   background: var(--bg);
-  color: #7b8391;
+  color: #66727f;
 }
 
 /* Siedem dachów: 3 kafelki w pierwszym rzędzie i 4 w drugim, bez pustych pól. */
@@ -1053,7 +1153,7 @@ a {
 .slider::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 2px;
-  background: linear-gradient(to right, var(--ink) var(--fill), var(--line-strong) var(--fill));
+  background: linear-gradient(to right, var(--accent) var(--fill), var(--line-strong) var(--fill));
 }
 
 .slider::-moz-range-track {
@@ -1065,7 +1165,7 @@ a {
 .slider::-moz-range-progress {
   height: 4px;
   border-radius: 2px;
-  background: var(--ink);
+  background: var(--accent);
 }
 
 .slider::-webkit-slider-thumb {
@@ -1075,8 +1175,8 @@ a {
   margin-top: -8px;
   border: 2px solid var(--surface);
   border-radius: 50%;
-  background: var(--ink);
-  box-shadow: 0 0 0 1px var(--ink);
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
 .slider::-moz-range-thumb {
@@ -1084,8 +1184,8 @@ a {
   height: 16px;
   border: 2px solid var(--surface);
   border-radius: 50%;
-  background: var(--ink);
-  box-shadow: 0 0 0 1px var(--ink);
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
 .slider:disabled {
@@ -1126,7 +1226,7 @@ a {
   width: 40px;
   height: 22px;
   border-radius: 11px;
-  background: #8a93a1;
+  background: #7f8c99;
   transition: background-color 0.15s;
 }
 
@@ -1167,7 +1267,7 @@ select {
 }
 
 input::placeholder {
-  color: #7b8391;
+  color: #66727f;
 }
 
 input[aria-invalid] {
@@ -1227,7 +1327,7 @@ input[aria-invalid] {
 .corrections {
   margin-bottom: 14px;
   padding: 10px 12px;
-  border: 1px solid #ecc7b5;
+  border: 1px solid var(--accent-line);
   border-radius: var(--radius);
   background: var(--accent-soft);
   font-size: 0.8125rem;
@@ -1287,7 +1387,7 @@ input[aria-invalid] {
 .button-primary {
   border-color: var(--accent);
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .button-primary:hover {
@@ -1306,17 +1406,27 @@ input[aria-invalid] {
 }
 
 .button-dark:hover {
-  background: #2b2f35;
+  background: var(--header-line);
+}
+
+.button-light {
+  border-color: var(--surface);
+  background: var(--surface);
+}
+
+.button-light:hover {
+  border-color: var(--accent-soft);
+  background: var(--accent-soft);
 }
 
 .button-on-dark {
-  border-color: #5b626c;
+  border-color: #4c5d70;
   background: none;
   color: #ffffff;
 }
 
 .button-on-dark:hover {
-  background: var(--dark-line);
+  background: var(--header-line);
 }
 
 .button-wide {
@@ -1331,6 +1441,17 @@ input[aria-invalid] {
 
 .cta-single {
   grid-template-columns: 1fr;
+}
+
+.cta-full {
+  grid-column: 1 / -1;
+}
+
+.text-button.sample-button {
+  justify-self: start;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .icon-button {
@@ -1373,7 +1494,7 @@ input[aria-invalid] {
 }
 
 .text-button:disabled {
-  color: #7b8391;
+  color: #66727f;
   cursor: not-allowed;
 }
 
@@ -1429,6 +1550,15 @@ input[aria-invalid] {
   overflow-y: auto;
   scrollbar-width: thin;
   font-size: 0.8125rem;
+}
+
+.price-note {
+  margin-bottom: 12px;
+}
+
+.breakdown li {
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
 }
 
 .breakdown dl > div {
@@ -1543,14 +1673,18 @@ input[aria-invalid] {
 }
 
 .viewport-tools button[aria-pressed='true'] {
-  background: var(--ink);
-  color: #ffffff;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .viewport-tools button:disabled {
   background: none;
-  color: #7b8391;
+  color: #66727f;
   cursor: not-allowed;
+}
+
+.viewport-tools .tool-more {
+  display: none;
 }
 
 /* Rezerwa na dłuższy napis "Skopiowano link", żeby pasek nie skakał po kliknięciu. */
@@ -1672,8 +1806,16 @@ input[aria-invalid] {
   border-radius: var(--radius);
   background: #dfe3e8;
   cursor: grab;
-  touch-action: none;
+  /* Palec poza garażem przewija stronę. Przeciąganie włącza dopiero `.stage-grip`. */
+  touch-action: pan-y;
   user-select: none;
+}
+
+.stage-grip {
+  position: absolute;
+  min-width: 44px;
+  min-height: 44px;
+  touch-action: none;
 }
 
 .stage:active {
@@ -1717,7 +1859,7 @@ input[aria-invalid] {
   justify-content: space-between;
   gap: 12px;
   padding: 4px 4px 4px 14px;
-  border: 1px solid #ecc7b5;
+  border: 1px solid var(--accent-line);
   border-radius: var(--radius);
   background: var(--accent-soft);
   font-size: 0.875rem;
@@ -1783,22 +1925,21 @@ input[aria-invalid] {
 }
 
 .light-group {
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  border-block: 1px solid var(--line);
 }
 
-.light-group legend {
-  float: left;
-  width: 100%;
-  margin-bottom: 8px;
+.light-group summary {
+  min-height: 48px;
+  font-size: 0.9375rem;
 }
 
-.light-group .field {
-  clear: both;
+.light-group[open] {
+  padding-bottom: 12px;
 }
 
-.light-group .field .field-label {
-  font-weight: 400;
+.light-group .field + .field {
+  margin-top: 12px;
 }
 
 /* ---------- Wdrożenie ---------- */
@@ -1834,12 +1975,6 @@ input[aria-invalid] {
   line-height: 1.35;
 }
 
-.points h3 .mono {
-  font-size: 0.9375rem;
-  font-weight: 500;
-  letter-spacing: 0;
-}
-
 .points p {
   margin-top: 4px;
   color: var(--muted);
@@ -1849,41 +1984,58 @@ input[aria-invalid] {
   border-radius: var(--radius-card);
 }
 
-.snippet {
-  flex: 1 0 auto;
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  max-width: 100%;
-  max-height: none;
-  margin: 0;
-  padding: 28px 24px;
-  overflow-x: auto;
-  border: 0;
-  background: none;
-  font-size: 0.875rem;
-  line-height: 1.7;
+.steps-card {
+  padding: 32px;
 }
 
-.dark-params > div,
-.dark-steps li {
+.steps-card h3 {
+  text-wrap: balance;
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+
+/* Kroki rozkładają się na wysokość lewej kolumny. */
+.steps {
+  flex: 1 1 auto;
   display: grid;
-  grid-template-columns: 148px minmax(0, 1fr);
+  margin-block: 24px 28px;
+  border-bottom: 1px solid var(--header-line);
+}
+
+.steps li {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-content: center;
   gap: 16px;
-  padding: 12px 24px;
-  border-top: 1px solid var(--dark-line);
-  font-size: 0.875rem;
+  padding: 20px 0;
+  border-top: 1px solid var(--header-line);
 }
 
-.dark-params dt,
-.dark-steps span {
+.steps .mono {
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--accent-on-dark);
+}
+
+.steps h4 {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.35;
+}
+
+.steps p {
+  margin-top: 4px;
+  color: var(--header-muted);
+}
+
+.steps-note {
+  margin-top: 16px;
   font-size: 0.8125rem;
-  line-height: 1.55;
-  color: var(--dark-muted);
-}
-
-.dark-steps li {
-  grid-template-columns: 24px minmax(0, 1fr);
+  color: var(--header-muted);
 }
 
 .comparison {
@@ -1893,6 +2045,10 @@ input[aria-invalid] {
   table-layout: fixed;
   font-size: 0.9375rem;
   line-height: 1.45;
+}
+
+.comparison thead td {
+  width: 30%;
 }
 
 .comparison th,
@@ -2021,15 +2177,25 @@ input[aria-invalid] {
 
 /* ---------- Cennik ---------- */
 
-.plan {
-  position: relative;
-  padding: 28px;
+.plans {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0 24px;
 }
 
-/* Grubsza ramka zabiera 1 px z odstępu, więc treść obu kart stoi równo. */
+/* Wspólne wiersze: ceny, opłaty i przyciski stoją równo we wszystkich kartach. */
+.plan {
+  position: relative;
+  display: grid;
+  grid-row: span 6;
+  grid-template-rows: subgrid;
+  padding: 32px 28px 28px;
+}
+
+/* Grubsza ramka zabiera 1 px z odstępu, więc treść wszystkich kart stoi równo. */
 .plan[data-featured] {
-  padding: 27px;
-  border: 2px solid var(--ink);
+  padding: 31px 27px 27px;
+  border: 2px solid var(--accent);
 }
 
 .plan-tag {
@@ -2037,15 +2203,15 @@ input[aria-invalid] {
   top: 0;
   right: 0;
   padding: 5px 10px;
-  background: var(--ink);
+  background: var(--accent);
   font-size: 0.6875rem;
   line-height: 1.3;
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .plan-price {
   margin-top: 10px;
-  font-size: 1.625rem;
+  font-size: clamp(1.25rem, 1.9vw, 1.5rem);
   font-weight: 600;
   letter-spacing: -0.04em;
   line-height: 1.2;
@@ -2059,8 +2225,9 @@ input[aria-invalid] {
 .plan-setup {
   margin-top: 16px;
   padding-block: 12px;
-  border-block: 1px solid var(--ink);
-  font-size: 0.8125rem;
+  border-block: 1px solid var(--line-strong);
+  font-size: 0.875rem;
+  font-weight: 600;
 }
 
 .plan-features {
@@ -2071,31 +2238,6 @@ input[aria-invalid] {
 .plan-features li {
   padding: 10px 0;
   border-bottom: 1px solid var(--line);
-}
-
-.ads-bar {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 4px 48px;
-  margin-top: 24px;
-  padding: 24px 28px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-}
-
-/* Tytuł i opis są osobnymi wierszami siatki, a przycisk stoi obok na środku obu. */
-.ads-bar-text {
-  display: contents;
-}
-
-.ads-bar p {
-  color: var(--muted);
-}
-
-.ads-bar .button {
-  grid-area: 1 / 2 / span 2;
-  padding-inline: 24px;
 }
 
 .pricing-note {
@@ -2164,11 +2306,14 @@ input[aria-invalid] {
 
 .footer nav {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 4px;
 }
 
 .footer nav a {
   padding: 8px 12px;
+  white-space: nowrap;
   font-size: 0.875rem;
   color: var(--muted);
   text-decoration: none;
@@ -2217,7 +2362,7 @@ input[aria-invalid] {
 }
 
 .modal::backdrop {
-  background: rgb(16 18 20 / 0.55);
+  background: rgb(18 26 36 / 0.6);
 }
 
 .modal-body {
@@ -2234,10 +2379,15 @@ input[aria-invalid] {
 }
 
 .modal-head h2 {
+  margin: 0;
   font-size: 1.25rem;
   font-weight: 600;
   letter-spacing: -0.015em;
   line-height: 1.3;
+}
+
+.modal-lead-text {
+  color: var(--muted);
 }
 
 .stack {
@@ -2267,7 +2417,11 @@ input[aria-invalid] {
 .lead-summary img {
   width: 100%;
   height: auto;
+  /* Przymiarka na pionowym zdjęciu nie może wypchnąć formularza poza ekran. */
+  max-height: 360px;
   border: 1px solid var(--line);
+  background: var(--bg);
+  object-fit: contain;
 }
 
 .lead-summary p {
@@ -2306,12 +2460,12 @@ input[aria-invalid] {
   width: 20px;
   height: 20px;
   margin: 0;
-  accent-color: var(--ink);
+  accent-color: var(--accent);
 }
 
 .notice {
   padding: 10px 14px;
-  border: 1px solid #ecc7b5;
+  border: 1px solid var(--accent-line);
   border-radius: var(--radius);
   background: var(--accent-soft);
   font-size: 0.9375rem;
@@ -2393,6 +2547,20 @@ code {
     --panel: 372px;
   }
 
+  .header nav {
+    gap: 0;
+  }
+
+  .header nav a {
+    padding-inline: 10px;
+    font-size: 0.875rem;
+  }
+
+  .header .header-cta {
+    padding-inline: 14px;
+    font-size: 0.875rem;
+  }
+
   .panel .choice-segment .choice-face {
     padding-inline: 2px;
   }
@@ -2433,7 +2601,65 @@ code {
   }
 }
 
+@media (max-width: 1039px) {
+  .plans {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .plan {
+    display: flex;
+    grid-row: auto;
+  }
+}
+
 @media (max-width: 959px) {
+  .header-inner {
+    grid-template-columns: 1fr auto auto;
+    gap: 8px;
+  }
+
+  .header nav {
+    position: absolute;
+    justify-self: stretch;
+    inset: 100% 0 auto;
+    display: none;
+    flex-direction: column;
+    padding: 8px 0;
+    border-block: 1px solid var(--header-line);
+    background: var(--header-bg);
+  }
+
+  .header nav[data-open] {
+    display: flex;
+  }
+
+  .header nav a {
+    padding: 14px 24px;
+    font-size: 1rem;
+    color: var(--header-ink);
+  }
+
+  .header .label-long {
+    display: none;
+  }
+
+  .header .label-short {
+    display: inline;
+  }
+
+  .header .menu-button {
+    display: inline-grid;
+    width: 44px;
+    height: 44px;
+    margin-right: -12px;
+  }
+
+  .menu-button svg {
+    width: 24px;
+    height: 24px;
+  }
+
   .metrics {
     padding-block: 4px 20px;
   }
@@ -2475,7 +2701,8 @@ code {
     gap: 28px;
   }
 
-  .section h2 {
+  .section-head h2,
+  .split-text h2 {
     font-size: 1.875rem;
   }
 
@@ -2484,10 +2711,9 @@ code {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* Bez sąsiedniej kolumny panel danych potrzebuje własnej wysokości. */
-  .dark-body {
-    flex: none;
-    height: 380px;
+  .project-card {
+    border-top: 1px solid var(--line);
+    border-left: 0;
   }
 
   .workspace {
@@ -2580,74 +2806,41 @@ code {
     font-size: 1.25rem;
   }
 
+  /* Bez własnego pudełka zdjęcie przykleja się w całym obszarze roboczym, także nad suwakami. */
   .yard-main {
-    flex: none;
-    padding: 0 0 16px;
+    display: contents;
   }
 
   .stage-area {
+    position: sticky;
+    top: var(--header);
+    z-index: 4;
     flex: none;
+    max-height: 44svh;
     container-type: inline-size;
+    background: var(--bg);
   }
 
   .stage {
-    width: min(100cqw, calc(60dvh * var(--aspect)));
+    width: min(100cqw, calc(44svh * var(--aspect)));
     border-radius: 0;
   }
 
   .stage-foot {
-    padding: 0 16px;
+    max-width: none;
+    padding: 12px 16px 16px;
+    background: var(--bg);
+  }
+
+  /* Na dotyku garaż łapie się tylko w tej ramce, więc musi być widoczna. */
+  .stage-grip {
+    border: 1px dashed rgb(255 255 255 / 0.9);
+    border-radius: var(--radius);
+    outline: 1px dashed rgb(18 26 36 / 0.5);
   }
 }
 
 @media (max-width: 859px) {
-  .header-inner {
-    grid-template-columns: 1fr auto;
-  }
-
-  .header nav {
-    position: absolute;
-    justify-self: stretch;
-    inset: 100% 0 auto;
-    display: none;
-    flex-direction: column;
-    gap: 0;
-    padding: 8px 0;
-    border-block: 1px solid var(--line);
-    background: var(--surface);
-  }
-
-  .header nav[data-open] {
-    display: flex;
-  }
-
-  .header nav a {
-    padding: 14px 24px;
-    font-size: 1rem;
-    color: var(--ink);
-  }
-
-  .header .header-cta {
-    display: none;
-  }
-
-  .header .menu-button {
-    display: inline-grid;
-    width: 44px;
-    height: 44px;
-    margin-right: -12px;
-  }
-
-  .header .menu-cta {
-    display: inline-flex;
-    margin: 8px 24px 12px;
-  }
-
-  .menu-button svg {
-    width: 24px;
-    height: 24px;
-  }
-
   .hero {
     grid-template-columns: minmax(0, 1fr);
     min-height: 0;
@@ -2681,18 +2874,12 @@ code {
   }
 
   .cards,
-  .section-head,
-  .ads-bar {
+  .section-head {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .cards {
     grid-auto-rows: auto;
-  }
-
-  .ads-bar .button {
-    grid-area: auto;
-    margin-top: 16px;
   }
 }
 
@@ -2734,18 +2921,19 @@ code {
     padding-inline: 16px;
   }
 
-  .header .menu-cta {
-    margin-inline: 16px;
-  }
-
   .section {
     padding-block: 48px;
   }
 
   .mail,
   .plan,
-  .ads-bar {
+  .project-card,
+  .steps-card {
     padding: 20px;
+  }
+
+  .tech summary {
+    padding-inline: 20px;
   }
 
   .plan[data-featured] {
@@ -2767,20 +2955,13 @@ code {
     gap: 12px;
   }
 
-  .snippet,
   .dark-body {
     padding: 20px;
     font-size: 0.75rem;
   }
 
-  .dark-params > div,
-  .dark-steps li,
   .dark-note {
     padding-inline: 20px;
-  }
-
-  .dark-params > div {
-    grid-template-columns: 128px minmax(0, 1fr);
   }
 
   .dark .button-on-dark {
@@ -2800,7 +2981,8 @@ code {
     margin-bottom: 20px;
   }
 
-  .section h2 {
+  .section-head h2,
+  .split-text h2 {
     font-size: 1.625rem;
   }
 
@@ -2851,8 +3033,33 @@ code {
     padding: 16px;
   }
 
+  /* Cztery główne narzędzia obok siebie. "Więcej" dokłada nad nimi rząd z trzema pozostałymi. */
+  .viewport-tools {
+    flex-wrap: wrap;
+  }
+
   .viewport-tools button {
-    font-size: 0.6875rem;
+    flex: 1 1 22%;
+    min-height: 44px;
+  }
+
+  .viewport-tools .label-long,
+  .viewport-tools .tool-extra {
+    display: none;
+  }
+
+  .viewport-tools .label-short {
+    display: inline;
+  }
+
+  .viewport-tools .tool-more {
+    display: inline-flex;
+  }
+
+  .viewport-tools[data-more] .tool-extra {
+    display: inline-flex;
+    flex-basis: 30%;
+    order: -1;
   }
 
   .faq summary {
@@ -2895,7 +3102,7 @@ code {
     margin-top: 4px;
   }
 
-  /* Tabela bez przewijania w bok: każda cecha to blok z trzema podpisanymi wartościami. */
+  /* Tabela bez przewijania w bok: każda cecha to blok z dwiema podpisanymi wartościami. */
   .comparison,
   .comparison tbody,
   .comparison tr,
@@ -2968,14 +3175,6 @@ code {
     font-size: 0.6875rem;
   }
 
-  /* Pięć narzędzi w jednym rzędzie: podpis łamie się na dwa wiersze. */
-  .viewport-tools button {
-    justify-content: flex-start;
-    min-height: 50px;
-    line-height: 1.15;
-    white-space: normal;
-  }
-
   .choice-tile .choice-face {
     padding-inline: 2px;
     font-size: 0.8125rem;
@@ -2987,7 +3186,8 @@ code {
     column-gap: 4px;
   }
 
-  .floor-plan {
+  .floor-plan,
+  .project-card-plan {
     --plan-scale: 1.25;
   }
 
@@ -3003,6 +3203,14 @@ code {
   .cta-row .button {
     padding-inline: 4px;
     font-size: 0.8125rem;
+  }
+
+  .cta-stack {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cta-stack .button {
+    font-size: 0.9375rem;
   }
 
   .cta-row .button svg {
@@ -3024,10 +3232,6 @@ code {
     gap: 0;
   }
 
-  .viewport-tools button {
-    font-size: 0.625rem;
-  }
-
   .cta-row .button {
     font-size: 0.75rem;
   }
@@ -3036,9 +3240,18 @@ code {
 /* Telefon w poziomie: przyklejony podgląd i cena zajęłyby cały ekran. */
 @media (max-height: 559px) {
   @media (max-width: 959px) {
-    .viewport {
+    .viewport,
+    .stage-area {
       position: relative;
       top: auto;
+    }
+
+    .stage-area {
+      max-height: none;
+    }
+
+    .stage {
+      width: min(100cqw, calc(80svh * var(--aspect)));
     }
 
     .panel-foot {

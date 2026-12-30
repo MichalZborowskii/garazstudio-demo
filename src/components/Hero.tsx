@@ -1,40 +1,40 @@
 import { SAMPLES_URL } from '../engine/types';
 
-/* `\u2060` trzyma zakres wymiarów w jednej linii. */
 const FACTS = [
-  { title: '7 dachów / 16 kolorów', detail: 'Wymiary 3-\u206012 x 3-\u206010 m, 1-\u20603 bramy' },
-  { title: 'WordPress .zip', detail: 'Gotowa wtyczka lub kod HTML' },
-  { title: 'Od 299 zł netto', detail: 'Miesięcznie, bez prowizji od sprzedaży' },
+  { title: 'Działa na każdej stronie', detail: 'WordPress, sklep lub własna strona' },
+  { title: 'Wdrożenie w 5-7 dni', detail: 'Pod klucz z Twoim cennikiem i logo' },
+  { title: 'Od 299 zł netto', detail: 'Stały abonament, 0% prowizji' },
 ] as const;
 
 interface HeroProps {
   onStartDemo: () => void;
+  onOrder: () => void;
 }
 
-export function Hero({ onStartDemo }: HeroProps) {
+export function Hero({ onStartDemo, onOrder }: HeroProps) {
   return (
     <section id="start" className="container hero">
       <div className="hero-text">
         <p className="kicker mono">KONFIGURATOR 3D DLA PRODUCENTÓW GARAŻY</p>
         <h1>
-          Konfigurator garaży 3D na Twoją stronę. <span>Bez iframe.</span>
+          Klient sam składa garaż i&nbsp;widzi cenę. <span>Ty dostajesz gotowe zapytanie.</span>
         </h1>
         <p className="hero-lead">
-          Klient sam ustawia wymiary, dach, bramy i okna co do centymetra oraz przymierza garaż na zdjęciu działki. Na
-          Twojego maila lub do CRM trafia gotowa specyfikacja z rzutem 2D - zamiast ogólnikowego "proszę o wycenę".
+          Konfigurator 3D i przymiarka na zdjęciu działki na Twojej obecnej stronie. Zamiast pustego "proszę o wycenę",
+          Twój handlowiec dostaje wymiary, rzut 2D z otworami w cm i link do projektu.
         </p>
         <div className="hero-actions">
           <a className="button button-primary" href="#demo" onClick={onStartDemo}>
             Przetestuj demo na żywo
           </a>
-          <a className="button" href="#cennik">
-            Zobacz cennik
-          </a>
+          <button type="button" className="button" onClick={onOrder}>
+            Pokaż na moim cenniku
+          </button>
         </div>
         <ul className="facts">
           {FACTS.map(({ title, detail }) => (
             <li key={title}>
-              <b className="mono">{title}</b>
+              <b>{title}</b>
               <span>{detail}</span>
             </li>
           ))}
@@ -50,9 +50,9 @@ export function Hero({ onStartDemo }: HeroProps) {
             fetchPriority="high"
           />
         </div>
-        <figcaption className="mono">
-          <span>PRZYKŁAD NA PODJEŹDZIE</span>
-          <span>6,0 x 5,0 m | Attyka | RAL 7016 + Złoty dąb</span>
+        <figcaption>
+          <span>Wizualizacja na podjeździe klienta</span>
+          <span>Garaż 6 x 5 m, grafit i złoty dąb</span>
         </figcaption>
       </figure>
     </section>

@@ -17,6 +17,7 @@ import type {
   VoivodeshipId,
 } from '../engine/types';
 import { CheckIcon, PrintIcon } from './Icons';
+import type { Snapshot } from './snapshot';
 import { Choice, Modal, TextField } from './ui';
 import { isValidEmail, isValidPhone } from './validation';
 
@@ -31,7 +32,7 @@ interface LeadFunnelModalProps {
   tenant: TenantConfig;
   /** Link do projektu albo null, gdy producent go wyłączył. */
   projectUrl: string | null;
-  snapshot: string;
+  snapshot: Snapshot;
   hasYardPhoto: boolean;
   intent: LeadIntent;
   onIntentChange: (intent: LeadIntent) => void;
@@ -39,6 +40,8 @@ interface LeadFunnelModalProps {
   onLead: (lead: LeadPayload) => void;
   /** Zamyka okno i pokazuje maila oraz dane do CRM z tego zapytania. Tylko na stronie sprzedażowej. */
   onShowOutput?: (() => void) | undefined;
+  /** Zamyka okno i otwiera zapytanie producenta o wdrożenie. Tylko na stronie sprzedażowej. */
+  onOrderB2B?: (() => void) | undefined;
   onClose: () => void;
 }
 
@@ -83,6 +86,7 @@ export function LeadFunnelModal({
   onVoivodeshipChange,
   onLead,
   onShowOutput,
+  onOrderB2B,
   onClose,
 }: LeadFunnelModalProps) {
   const [step, setStep] = useState<Step>(1);
@@ -101,7 +105,7 @@ export function LeadFunnelModal({
   /** Ponowna wysyłka tych samych danych ma ten sam numer, więc serwer rozpozna powtórkę. */
   const attemptRef = useRef<{ key: string; leadId: string } | null>(null);
   const isLive = Boolean(tenant.leadEndpoint);
-  const needsCode = !isLive || tenant.requireDemoSms === true;
+  const needsCode = tenant.requireDemoSms === true;
   const consentId = useId();
   /** Zapytanie dostaje tylko właściciel strony. */
   const recipient = { id: tenant.id, name: tenant.recipientLabel };
@@ -111,6 +115,16 @@ export function LeadFunnelModal({
   /** Komunikat o błędzie znika, gdy użytkownik zaczyna poprawiać pole. */
   const clearError = (field: FieldName): void => {
     setErrors(({ [field]: _removed, ...rest }) => rest);
+  };
+
+  /** Skrót dla producenta, który ogląda demo. Prawdziwy formularz go nie ma. */
+  const fillSample = (): void => {
+    setPostalCode('00-950');
+    setFirstName('Jan');
+    setPhone('500 100 200');
+    setEmail('test@example.com');
+    setHasConsent(true);
+    setErrors({});
   };
 
   const submitIntent = (event: FormEvent): void => {
@@ -159,7 +173,7 @@ export function LeadFunnelModal({
   const createLead = (): LeadPayload => {
     const now = new Date();
     // Kod 1234 niczego nie potwierdza, więc prawdziwe zapytanie nigdy nie udaje sprawdzonego numeru.
-    const smsVerified = !isLive;
+    const smsVerified = needsCode && !isLive;
     const { score, label } = calculateLeadScore({
       ...intent,
       totalGross: price.totalGross,
@@ -195,7 +209,7 @@ export function LeadFunnelModal({
       setIsSending(true);
       setSendError('');
       try {
-        await submitLead({ tenant, lead: created, price, snapshot, honeypot });
+        await submitLead({ tenant, lead: created, price, snapshot: snapshot.url, honeypot });
       } catch (error) {
         const isKnown = error instanceof SubmitError;
         if (!isKnown) console.error('Nie udało się przygotować zapytania.', error);
@@ -210,7 +224,7 @@ export function LeadFunnelModal({
     setLead(created);
     setStep('done');
     onLead(created);
-    if (!isLive) pushDataLayer('lead_sms_verified', { lead_id: created.lead_id });
+    if (created.sms_verified) pushDataLayer('lead_sms_verified', { lead_id: created.lead_id });
     // Wartością konwersji jest cena projektu, więc reklamy mogą szukać droższych garaży.
     const { event: eventName, ...payload } = await buildEnhancedConversion(created, created.price.total_gross);
     pushDataLayer(eventName, { ...payload, lead_score: created.lead_score });
@@ -218,7 +232,9 @@ export function LeadFunnelModal({
 
   const summary: ReactNode = (
     <div className="lead-summary">
-      {snapshot && <img src={snapshot} alt="Twój garaż, widok z przodu" width={1200} height={750} />}
+      {snapshot.url && (
+        <img src={snapshot.url} alt={snapshot.isYard ? 'Twój garaż na zdjęciu działki' : 'Twój garaż, widok z przodu'} />
+      )}
       <p>
         <small>{PRICE_CAPTIONS[tenant.priceMode]}</small>
         <strong>{formatPrice(price, tenant.priceMode)}</strong>
@@ -226,13 +242,19 @@ export function LeadFunnelModal({
     </div>
   );
 
-  const doneTitle = isLive ? 'Zapytanie wysłane' : 'Numer potwierdzony';
+  const doneTitle = isLive ? 'Zapytanie wysłane' : 'Zapytanie gotowe';
   const title = step === 'done' ? doneTitle : 'Wycena Twojego garażu';
   const sendLabel = sendError ? 'Spróbuj ponownie' : 'Wyślij zapytanie';
   const sendStatus = sendError && (
     <p className="send-error" role="alert">
       {sendError}
     </p>
+  );
+
+  const sampleButton = !isLive && (
+    <button type="button" className="text-button sample-button" onClick={fillSample}>
+      Wypełnij przykładowe dane
+    </button>
   );
 
   return (
@@ -293,12 +315,14 @@ export function LeadFunnelModal({
             <button type="submit" className="button button-primary">
               Dalej: dane kontaktowe
             </button>
+            {sampleButton}
           </div>
         </form>
       )}
 
       {step === 2 && (
         <form className="stack" noValidate onSubmit={submitContact}>
+          {sampleButton}
           <TextField
             label="Imię"
             value={firstName}
@@ -365,6 +389,7 @@ export function LeadFunnelModal({
           </div>
           <p className="hint">
             {tenant.priceMode === 'hidden' ? 'Wizualizację masz' : 'Wizualizację i cenę masz'} bez tej zgody. Dane dostanie tylko {recipient.name}, żeby przygotować ofertę.
+            {snapshot.isYard && ' Do zapytania dołączymy obraz garażu na zdjęciu działki.'}
           </p>
           {!needsCode && sendStatus}
           <div className="cta-row">
@@ -383,7 +408,6 @@ export function LeadFunnelModal({
           <p>Kod SMS potwierdza, że numer {toE164(phone)} należy do Ciebie.</p>
           <p className="notice">
             Tryb demo: wpisz kod 1234. Żaden SMS nie został wysłany.
-            {!isLive && ' Standardowe wdrożenie pomija ten krok.'}
           </p>
           <TextField
             label="Kod SMS"
@@ -433,10 +457,10 @@ export function LeadFunnelModal({
                 <dd>{lead.contact.phone}</dd>
               </div>
             </dl>
-            <div className="cta-row cta-single">
+            <div className={`cta-row cta-stack${onOrderB2B ? '' : ' cta-single'}`}>
               <button
                 type="button"
-                className="button"
+                className="button cta-full"
                 onClick={() => {
                   pushDataLayer('config_print', { lead_id: lead.lead_id });
                   printProjectCard({ config: lead.configuration, price, tenant, snapshot, lead });
@@ -445,9 +469,18 @@ export function LeadFunnelModal({
                 <PrintIcon />
                 <span>Drukuj kartę konfiguracji (PDF)</span>
               </button>
-              <button type="button" className="button button-primary" onClick={onShowOutput ?? onClose}>
-                {onShowOutput ? 'Pokaż maila i dane' : 'Zamknij'}
+              <button
+                type="button"
+                className={onOrderB2B ? 'button' : 'button button-primary'}
+                onClick={onShowOutput ?? onClose}
+              >
+                {onShowOutput ? 'Pokaż kartę dla handlowca' : 'Zamknij'}
               </button>
+              {onOrderB2B && (
+                <button type="button" className="button button-primary" onClick={onOrderB2B}>
+                  Chcę taki konfigurator na swojej stronie
+                </button>
+              )}
             </div>
           </div>
         </div>

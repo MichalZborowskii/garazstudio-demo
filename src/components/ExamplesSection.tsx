@@ -30,7 +30,7 @@ export function ExamplesSection({ tenant, onLoadPreset }: ExamplesSectionProps) 
     <section id="przyklady" className="section section-paper">
       <div className="container">
         <SectionHead
-          kicker="03 / EFEKT NA DZIAŁCE"
+          kicker="EFEKT NA DZIAŁCE"
           title="Przykładowe układy do przetestowania"
           lead="Wizualizacje poglądowe. Przesuń suwak przed i po, wczytaj układ do konfiguratora i dodaj własne bramy, drzwi albo okna."
         />
@@ -49,7 +49,7 @@ export function ExamplesSection({ tenant, onLoadPreset }: ExamplesSectionProps) 
                 ))}
               </dl>
               <button type="button" className="button card-cta" onClick={() => onLoadPreset(preset)}>
-                Załaduj układ do demo 3D
+                Otwórz ten garaż w konfiguratorze
               </button>
             </article>
           ))}

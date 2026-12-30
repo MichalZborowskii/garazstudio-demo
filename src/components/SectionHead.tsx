@@ -1,5 +1,5 @@
 interface SectionHeadProps {
-  /** Numer i nazwa działu, np. "01 / DEMO NA ŻYWO". */
+  /** Krótka nazwa działu, np. "DEMO NA ŻYWO". */
   kicker: string;
   title: string;
   lead?: string;

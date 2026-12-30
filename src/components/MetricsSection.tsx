@@ -1,18 +1,18 @@
 const METRICS = [
   {
     value: 'do +30%',
-    label: 'wyższy współczynnik konwersji',
-    text: 'Klient sam dobiera wymiary i sprawdza cenę zamiast opuszczać zwykły formularz.',
+    label: 'więcej zapytań z tej samej strony',
+    text: 'Klient od razu sprawdza wymiary i cenę zamiast zamykać pusty formularz.',
   },
   {
-    value: 'do -60%',
-    label: 'krótszy czas wyceny u handlowca',
-    text: 'Oddzwaniasz z rzutem 2D, listą otworów w cm i linkiem otwierającym projekt w 3D.',
+    value: '5-7 dni',
+    label: 'wdrożenie pod klucz na Twojej stronie',
+    text: 'Przekazujesz cennik i logo. Całą konfigurację i podpięcie robimy za Ciebie.',
   },
   {
-    value: '1-2 garaże',
-    label: 'zwracają abonament na cały rok',
-    text: 'Pakiet Start kosztuje 299 zł netto/mies. Marża z 1-2 dodatkowych sprzedaży pokrywa cały koszt.',
+    value: '100% danych',
+    label: 'w każdym zapytaniu dla handlowca',
+    text: 'Wymiary, rzut 2D z otworami w cm, link 3D oraz zrzut projektu lub przymiarki.',
   },
   {
     value: '0% prowizji',
@@ -36,8 +36,8 @@ export function MetricsSection() {
           ))}
         </ul>
         <p className="hint">
-          Szacunki rynkowe dla konfiguratorów 3D względem zwykłego formularza kontaktowego. Rzeczywisty wynik zależy
-          od oferty, cen i źródła ruchu.
+          Wskazany wzrost zapytań to szacunek rynkowy przy przejściu ze zwykłego formularza na konfigurator 3D.
+          Rzeczywisty wynik zależy od oferty, cen i źródła ruchu.
         </p>
       </div>
     </section>

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { accentStyle } from '../../components/accent';
 import { buildMailto, inquirySubject, inquiryText } from '../b2bInquiry';
 import type { B2BInquiry } from '../b2bInquiry';
 import { describePrice } from '../describe';
@@ -83,9 +84,8 @@ describe('tryb hidden', () => {
 
 describe('zapytanie producenta', () => {
   const inquiry: B2BInquiry = {
-    plan: 'Pro + Analityka Ads',
+    plan: 'Konfigurator + Klienci z Ads',
     setup: '499 zł / mies.',
-    platform: 'WordPress',
     website: '',
     firstName: 'Jan & Syn',
     phone: '600 100 200',
@@ -99,13 +99,26 @@ describe('zapytanie producenta', () => {
     expect(url).not.toMatch(/[\s+]/);
     const query = new URL(url).searchParams;
     expect([...query.keys()]).toEqual(['subject', 'body']);
-    expect(query.get('subject')).toBe('Zapytanie o wdrożenie GarażStudio: Pro + Analityka Ads');
+    expect(query.get('subject')).toBe('Zapytanie o wdrożenie GarażStudio: Konfigurator + Klienci z Ads');
     expect(query.get('body')).toBe(body.replace(/\n/g, '\r\n'));
   });
 
   it('bez adresu odbiorcy zostawia puste pole Do', () => {
     expect(buildMailto('', 'Temat', 'Treść')).toMatch(/^mailto:\?subject=Temat&body=/);
     expect(inquiryText(inquiry)).toContain('Adres strony: nie podano');
+    expect(inquiryText({ ...inquiry, email: '' })).toContain('E-mail: nie podano');
+  });
+});
+
+describe('kolor firmowy', () => {
+  it('przelicza odcienie dla producenta, a domyślny zostawia arkuszowi stylów', () => {
+    expect(accentStyle(DEFAULT_TENANT)).toBeUndefined();
+    expect(accentStyle({ ...DEFAULT_TENANT, accentColor: '#0A7D32' })).toMatchObject({
+      '--accent': '#0A7D32',
+      '--accent-line': expect.stringContaining('#0A7D32'),
+      '--on-accent': '#ffffff',
+    });
+    expect(accentStyle({ ...DEFAULT_TENANT, accentColor: '#FFD400' })).toMatchObject({ '--on-accent': '#111820' });
   });
 });
 

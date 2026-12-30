@@ -27,8 +27,8 @@ Pakowanie wtyczki wymaga programu `zip` (jest w macOS i w większości dystrybuc
 | Pakiet | Abonament netto | Wdrożenie netto | Dla kogo |
 | --- | --- | --- | --- |
 | Start | 299 zł / mies. | 690 zł | Pierwszy konfigurator 3D, zapytania na e-mail |
-| Pro + Analityka Ads | 499 zł / mies. | 1 190 zł | Wiaty i dodatki, pomiar reklam, webhook do CRM |
-| Pro + prowadzenie Ads | wycena indywidualna | wycena indywidualna | Pakiet Pro z obsługą kampanii |
+| Pro | 499 zł / mies. | 1 190 zł | Wiaty i dodatki, pomiar reklam, webhook do CRM |
+| Konfigurator + Klienci z Ads | wycena indywidualna | wycena indywidualna | Pakiet Pro z obsługą kampanii |
 
 Karty zmienisz w `src/components/PricingSection.tsx`, a kwoty w formularzu w `src/components/plans.ts`.
 
@@ -67,7 +67,7 @@ Wzór pliku: `public/tenants/demo.json`. Ten sam zapis wklejasz w panelu WordPre
 
 ```json
 {
-  "accentColor": "#C2410C",
+  "accentColor": "#1B4B7A",
   "features": { "carport": true, "standingSeam": false },
   "pricing": {
     "mode": "matrix",
@@ -124,7 +124,7 @@ Ustawienia możesz też podać w `window.GarazStudioConfig` albo wstawić widget
 | `snapshot_png`, `floor_plan_png` | Obrazy jako `data:image/png;base64,...` |
 | `floor_plan_svg` | Rzut 2D w SVG |
 
-Całe żądanie ma około 2 MB. Ponowienie po błędzie ma ten sam `lead.lead_id`. Dane sprawdzaj na serwerze.
+`snapshot_png` to widok 3D albo przymiarka na zdjęciu działki, gdy klient otworzył formularz z zakładki przymiarki. Całe żądanie ma od 2 do około 4 MB. Ponowienie po błędzie ma ten sam `lead.lead_id`. Dane sprawdzaj na serwerze.
 
 ## Pomiar
 
@@ -137,7 +137,7 @@ Widget wysyła zdarzenia do `window.dataLayer`. Tagi GA4, Google Ads i Meta Pixe
 Każdy push na `main` publikuje `dist/` na GitHub Pages (Settings > Pages > Source: "GitHub Actions"). Ścieżki są
 względne (`base: './'`), więc ten sam build działa w podkatalogu i na własnej domenie.
 
-Formularz "Zamów wdrożenie" czyta dwie zmienne z Settings > Secrets and variables > Actions > Variables:
+Formularz "Pokaż na moim cenniku" czyta dwie zmienne z Settings > Secrets and variables > Actions > Variables:
 
 - `VITE_B2B_ENDPOINT` - adres, który przyjmie zapytanie jako JSON.
 - `VITE_B2B_EMAIL` - adres odbiorcy w wiadomości `mailto:`. Będzie widoczny w kodzie strony.

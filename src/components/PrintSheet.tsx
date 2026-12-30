@@ -3,18 +3,22 @@ import { formatPln, formatPrice } from '../engine/format';
 import type { TenantConfig } from '../engine/tenantConfig';
 import type { GarageConfig, LeadPayload, PriceBreakdown } from '../engine/types';
 import { FloorPlan2D } from './FloorPlan2D';
+import type { Snapshot } from './snapshot';
 
 export interface PrintSheetProps {
   config: GarageConfig;
   price: PriceBreakdown;
   tenant: TenantConfig;
-  snapshot: string;
-  lead: LeadPayload;
+  snapshot: Snapshot;
+  /** Wystarczy nagłówek zapytania, więc kartę da się wydrukować także przed wysłaniem formularza. */
+  lead: Pick<LeadPayload, 'lead_id' | 'created_at' | 'mode' | 'project_url' | 'recipient'>;
 }
 
 /** Dwie strony A4: specyfikacja z ceną oraz rzut techniczny z tabelą otworów. */
 export function PrintSheetContent({ config, price, tenant, snapshot, lead }: PrintSheetProps) {
   const isPriceHidden = tenant.priceMode === 'hidden';
+  // Kartę drukuje też klient. Suma kwot pozycji zdradziłaby dokładną cenę ukrytą za widełkami.
+  const hasAmounts = tenant.priceMode === 'exact';
   // Bramy, drzwi i okna są w tabeli pod rzutem, więc nie powtarzamy ich w specyfikacji.
   const rows = describeConfig(config).filter(([term]) => !/^(Brama|Drzwi|Okno) \d/.test(term));
   // Długa lista cen musi zmieścić się na pierwszej stronie, więc zmniejszamy zdjęcie i odstępy.
@@ -36,7 +40,13 @@ export function PrintSheetContent({ config, price, tenant, snapshot, lead }: Pri
           Data: {new Date(lead.created_at).toLocaleDateString('pl-PL')}
         </p>
       </div>
-      {snapshot && <img className="print-photo" src={snapshot} alt="Widok garażu z przodu" />}
+      {snapshot.url && (
+        <img
+          className={snapshot.isYard ? 'print-photo is-yard' : 'print-photo'}
+          src={snapshot.url}
+          alt={snapshot.isYard ? 'Garaż na zdjęciu działki' : 'Widok garażu z przodu'}
+        />
+      )}
       <div className="print-columns">
         <table>
           <caption>Specyfikacja</caption>
@@ -62,7 +72,7 @@ export function PrintSheetContent({ config, price, tenant, snapshot, lead }: Pri
               {price.items.map((item) => (
                 <tr key={item.id}>
                   <th scope="row">{item.label}</th>
-                  <td>{formatPln(item.amount)}</td>
+                  <td>{hasAmounts ? formatPln(item.amount) : 'w cenie'}</td>
                 </tr>
               ))}
               <tr className="print-total">

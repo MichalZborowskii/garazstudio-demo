@@ -12,7 +12,7 @@ import { createSceneKit } from '../engine/scene';
 import type { GarageConfig, GroundStyle } from '../engine/types';
 import type { TenantFeatures } from '../engine/tenantConfig';
 import { FloorPlan2D } from './FloorPlan2D';
-import { CarIcon, GateIcon, LinkIcon, PlanIcon, RoofOffIcon, RulerIcon } from './Icons';
+import { CarIcon, GateIcon, LinkIcon, MoreIcon, PlanIcon, RoofOffIcon, RulerIcon } from './Icons';
 import { Choice } from './ui';
 
 export interface ViewportHandle {
@@ -379,11 +379,21 @@ class ViewportController {
 
 type CopyStatus = 'idle' | 'copied' | 'address';
 
-const COPY_LABELS: Record<CopyStatus, string> = {
-  idle: 'Kopiuj link',
-  copied: 'Skopiowano link',
-  address: 'Link w adresie',
+const COPY_LABELS: Record<CopyStatus, { label: string; short: string }> = {
+  idle: { label: 'Kopiuj link', short: 'Link' },
+  copied: { label: 'Skopiowano link', short: 'Gotowe' },
+  address: { label: 'Link w adresie', short: 'W adresie' },
 };
+
+/** Na telefonie cztery przyciski mieszczą się obok siebie tylko z krótkim napisem. */
+function ToolLabel({ label, short }: { label: string; short: string }) {
+  return (
+    <>
+      <span className="label-long">{label}</span>
+      <span className="label-short">{short}</span>
+    </>
+  );
+}
 
 export function GarageViewport3D({
   ref,
@@ -404,6 +414,8 @@ export function GarageViewport3D({
   const [showCar, setShowCar] = useState(false);
   const [showDimensions, setShowDimensions] = useState(true);
   const [isPlan, setIsPlan] = useState(false);
+  /** Tylko na telefonie: drugi rząd z rzadziej używanymi narzędziami. */
+  const [isMoreOpen, setIsMoreOpen] = useState(false);
   const [copyStatus, setCopyStatus] = useState<CopyStatus>('idle');
 
   useEffect(() => {
@@ -465,7 +477,7 @@ export function GarageViewport3D({
   const tools = [
     {
       id: 'gate',
-      label: isGateOpen ? 'Zamknij bramę' : 'Otwórz bramę',
+      label: <ToolLabel label={isGateOpen ? 'Zamknij bramę' : 'Otwórz bramę'} short="Brama" />,
       icon: <GateIcon />,
       pressed: isGateOpen,
       toggle: setIsGateOpen,
@@ -502,11 +514,17 @@ export function GarageViewport3D({
         />
         <Choice legend="Podłoże" hideLegend value={config.groundStyle} options={GROUNDS} onChange={onGroundChange} />
       </div>
-      <div className="viewport-tools" role="group" aria-label="Narzędzia podglądu">
+      <div
+        className="viewport-tools"
+        role="group"
+        aria-label="Narzędzia podglądu"
+        data-more={(isMoreOpen && !isPlan) || undefined}
+      >
         {tools.map((tool) => (
           <button
             key={tool.id}
             type="button"
+            className={tool.id === 'gate' ? undefined : 'tool-extra'}
             aria-pressed={tool.pressed}
             disabled={isPlan}
             onClick={() => {
@@ -534,9 +552,21 @@ export function GarageViewport3D({
         {features.shareLink && (
           <button type="button" onClick={() => void copyLink()}>
             <LinkIcon />
-            <span aria-live="polite">{COPY_LABELS[copyStatus]}</span>
+            <span aria-live="polite">
+              <ToolLabel {...COPY_LABELS[copyStatus]} />
+            </span>
           </button>
         )}
+        <button
+          type="button"
+          className="tool-more"
+          aria-expanded={isMoreOpen && !isPlan}
+          disabled={isPlan}
+          onClick={() => setIsMoreOpen(!isMoreOpen)}
+        >
+          <MoreIcon />
+          <span>{isMoreOpen && !isPlan ? 'Mniej' : 'Więcej'}</span>
+        </button>
       </div>
     </section>
   );

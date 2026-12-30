@@ -17,7 +17,9 @@ import type { LeadIntent } from './LeadFunnelModal';
 import { LeadOutputPreview } from './LeadOutputPreview';
 import { ModeSwitch } from './ModeSwitch';
 import type { Mode } from './ModeSwitch';
+import type { Snapshot } from './snapshot';
 import { YardVisualizer } from './YardVisualizer';
+import type { YardHandle } from './YardVisualizer';
 
 export interface ConfiguratorHandle {
   /** Wczytuje gotowy układ i przewija stronę do konfiguratora. */
@@ -33,6 +35,8 @@ interface ConfiguratorAppProps {
   assetsBase?: string | undefined;
   /** Zakładka z mailem i danymi dla handlowca. Tylko na stronie sprzedażowej. */
   showLeadPreview?: boolean;
+  /** Otwiera zapytanie producenta o wdrożenie. Tylko na stronie sprzedażowej, nigdy w widgecie. */
+  onOrderB2B?: (() => void) | undefined;
 }
 
 /** Cały konfigurator: widok 3D, przymiarka, rzut 2D i formularz wyceny. Ten sam na stronie demo i u producenta. */
@@ -41,6 +45,7 @@ export function ConfiguratorApp({
   tenant,
   assetsBase = tenant.assetsBase,
   showLeadPreview = false,
+  onOrderB2B,
 }: ConfiguratorAppProps) {
   const { features, priceMode } = tenant;
   const [sharedConfig] = useState(() => (features.shareLink ? decodeConfigFromQuery(window.location.search) : null));
@@ -53,11 +58,13 @@ export function ConfiguratorApp({
   const [viewKey, setViewKey] = useState(0);
   const [presetId, setPresetId] = useState<SamplePreset['id']>('yard-1');
   const [isYardMounted, setIsYardMounted] = useState(false);
-  const [snapshot, setSnapshot] = useState<string | null>(null);
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [leadSnapshot, setLeadSnapshot] = useState<Snapshot | null>(null);
   const [hasYardPhoto, setHasYardPhoto] = useState(false);
   const [intent, setIntent] = useState<LeadIntent>({ timing: 'months1to3', siteStatus: 'planned' });
   const [lead, setLead] = useState<LeadPayload | null>(null);
   const viewportRef = useRef<ViewportHandle>(null);
+  const yardRef = useRef<YardHandle>(null);
   const toolRef = useRef<HTMLDivElement>(null);
 
   const price = useMemo(() => calculatePrice(config, tenant), [config, tenant]);
@@ -127,8 +134,11 @@ export function ConfiguratorApp({
     showConfigurator: () => changeMode('configurator'),
   }), [normalize, changeMode]);
 
+  const captureViewport = (): Snapshot => ({ url: viewportRef.current?.captureSnapshot() ?? '', isYard: false });
+
   const openFunnel = (source: Mode): void => {
-    setSnapshot(viewportRef.current?.captureSnapshot() ?? '');
+    const yardUrl = source === 'yard' ? yardRef.current?.capture() : null;
+    setSnapshot(yardUrl ? { url: yardUrl, isYard: true } : captureViewport());
     pushDataLayer('lead_form_open', { source, ...eventPrice });
   };
 
@@ -158,6 +168,7 @@ export function ConfiguratorApp({
               issues={issues}
               price={price}
               tenant={tenant}
+              isDemo={showLeadPreview}
               onChange={changeConfig}
               onShowYard={() => switchFromPanel('yard')}
               onRequestQuote={() => openFunnel('configurator')}
@@ -166,6 +177,7 @@ export function ConfiguratorApp({
           {isYardMounted && (
             <div hidden={mode !== 'yard'}>
               <YardVisualizer
+                ref={yardRef}
                 isActive={mode === 'yard'}
                 config={config}
                 price={price}
@@ -185,7 +197,10 @@ export function ConfiguratorApp({
               tenant={tenant}
               projectUrl={projectUrl}
               lead={lead}
+              leadSnapshot={leadSnapshot}
+              onCapture={captureViewport}
               onOpenForm={() => openFunnel('output')}
+              onOrderB2B={onOrderB2B}
             />
           )}
         </div>
@@ -202,8 +217,18 @@ export function ConfiguratorApp({
           intent={intent}
           onIntentChange={setIntent}
           onVoivodeshipChange={(voivodeship) => changeConfig({ voivodeship })}
-          onLead={setLead}
+          onLead={(sent) => {
+            setLead(sent);
+            setLeadSnapshot(snapshot);
+          }}
           onShowOutput={showLeadPreview ? showOutput : undefined}
+          onOrderB2B={
+            onOrderB2B &&
+            (() => {
+              setSnapshot(null);
+              onOrderB2B();
+            })
+          }
           onClose={() => setSnapshot(null)}
         />
       )}

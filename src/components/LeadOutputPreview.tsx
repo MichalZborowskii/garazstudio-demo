@@ -1,13 +1,17 @@
 import { useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
-import { getEvents, subscribeEvents } from '../engine/analytics';
-import { describeConfig, describePrice } from '../engine/describe';
+import { getEvents, pushDataLayer, subscribeEvents } from '../engine/analytics';
+import { describeConfig, describePrice, summarizeGates } from '../engine/describe';
 import { formatCompact } from '../engine/format';
+import { countOpenings } from '../engine/layout';
 import { toLeadPrice } from '../engine/pricing';
+import { printProjectCard } from '../engine/printIsolated';
 import type { TenantConfig } from '../engine/tenantConfig';
-import { SITE_LABELS, TIMING_LABELS, VOIVODESHIPS } from '../engine/types';
+import { ROOF_LABELS, SITE_LABELS, TIMING_LABELS, VOIVODESHIPS } from '../engine/types';
 import type { GarageConfig, LeadPayload, PriceBreakdown } from '../engine/types';
-import { CopyIcon } from './Icons';
+import { PlanDrawing } from './FloorPlan2D';
+import { ChevronIcon, CopyIcon, PrintIcon } from './Icons';
+import type { Snapshot } from './snapshot';
 import { Tabs } from './ui';
 
 interface LeadOutputPreviewProps {
@@ -17,13 +21,19 @@ interface LeadOutputPreviewProps {
   projectUrl: string | null;
   /** Ostatnie zapytanie wysłane z formularza klienta. */
   lead: LeadPayload | null;
+  /** Obraz z ostatniego zapytania. Przed wysłaniem formularza go nie ma. */
+  leadSnapshot: Snapshot | null;
+  /** Świeży widok 3D na kartę, gdy formularz nie był jeszcze wysłany. */
+  onCapture: () => Snapshot;
   onOpenForm: () => void;
+  /** Zapytanie producenta o wdrożenie. Tylko na stronie sprzedażowej. */
+  onOrderB2B?: (() => void) | undefined;
 }
 
 type Output = 'json' | 'events';
 
 const OUTPUTS: readonly { value: Output; label: string }[] = [
-  { value: 'json', label: 'Webhook / CRM (JSON)' },
+  { value: 'json', label: 'Dane do CRM (JSON)' },
   { value: 'events', label: 'Zdarzenia dataLayer (GTM)' },
 ];
 
@@ -50,15 +60,11 @@ function buildDraft(
   };
 }
 
-export function LeadOutputPreview({ config, price, tenant, projectUrl, lead, onOpenForm }: LeadOutputPreviewProps) {
+/** Dane do CRM i zdarzenia reklamowe. Zwinięte, bo potrzebuje ich tylko informatyk albo agencja. */
+function TechnicalPreview({ json }: { json: string }) {
   const [output, setOutput] = useState<Output>('json');
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   const events = useSyncExternalStore(subscribeEvents, getEvents, getEvents);
-
-  // Po zmianie garażu wysłane zapytanie opisuje już inną konfigurację, więc wracamy do szkicu.
-  const sent = lead?.configuration === config ? lead : null;
-  const voivodeship = VOIVODESHIPS.find((v) => v.id === config.voivodeship)?.name ?? '';
-  const json = JSON.stringify(sent ?? buildDraft(config, price, tenant, projectUrl), null, 2);
 
   const copy = async (): Promise<void> => {
     const text =
@@ -77,6 +83,59 @@ export function LeadOutputPreview({ config, price, tenant, projectUrl, lead, onO
     copied: 'Skopiowano',
     failed: 'Brak dostępu do schowka',
   }[copyStatus];
+
+  return (
+    <details className="tech">
+      <summary>
+        <span>Podgląd techniczny (CRM i analityka reklam)</span>
+        <ChevronIcon />
+      </summary>
+      <div className="dark">
+        <Tabs className="dark-tabs" label="Rodzaj danych" value={output} options={OUTPUTS} onChange={setOutput} />
+        {output === 'json' ? (
+          <pre className="dark-body" tabIndex={0}>
+            {json}
+          </pre>
+        ) : (
+          <ol className="dark-body events" tabIndex={0} aria-label="Zdarzenia od najnowszego">
+            {events.map((entry) => (
+              <li key={entry.id}>
+                <time dateTime={entry.timestamp}>{new Date(entry.timestamp).toLocaleTimeString('pl-PL')}</time>
+                <b>{entry.event}</b>
+                {Object.keys(entry.payload).length > 0 && <span>{JSON.stringify(entry.payload)}</span>}
+              </li>
+            ))}
+          </ol>
+        )}
+        <p className="dark-note">
+          {output === 'json'
+            ? 'Ten sam zestaw pól trafia do CRM, Arkuszy Google albo na Twój adres webhook.'
+            : 'Lista rośnie przy każdej zmianie w demo. Po formularzu pojawi się generate_lead ze skrótami SHA-256.'}
+        </p>
+        <button type="button" className="button button-on-dark" onClick={() => void copy()}>
+          <CopyIcon />
+          <span aria-live="polite">{copyLabel}</span>
+        </button>
+      </div>
+    </details>
+  );
+}
+
+export function LeadOutputPreview({
+  config,
+  price,
+  tenant,
+  projectUrl,
+  lead,
+  leadSnapshot,
+  onCapture,
+  onOpenForm,
+  onOrderB2B,
+}: LeadOutputPreviewProps) {
+  // Po zmianie garażu wysłane zapytanie opisuje już inną konfigurację, więc wracamy do szkicu.
+  const sent = lead?.configuration === config ? lead : null;
+  const voivodeship = VOIVODESHIPS.find((v) => v.id === config.voivodeship)?.name ?? '';
+  const size = `${formatCompact(config.width)} x ${formatCompact(config.length)} m`;
 
   const contactRows: readonly (readonly [string, ReactNode])[] = sent
     ? [
@@ -114,6 +173,27 @@ export function LeadOutputPreview({ config, price, tenant, projectUrl, lead, onO
     ['Status', sent ? `${STATUS_SENT}, ${sent.lead_id}` : STATUS_DRAFT],
   ];
 
+  const facts: readonly (readonly [string, string])[] = [
+    ['Wymiary', size],
+    ['Dach', ROOF_LABELS[config.roofType]],
+    ['Bramy', summarizeGates(config.gates)],
+    ['Drzwi', String(countOpenings(config, 'door'))],
+    ['Okna', String(countOpenings(config, 'window'))],
+    ['Przymiarka', sent && leadSnapshot?.isYard ? 'W zapytaniu' : 'Nie dołączono'],
+  ];
+
+  const print = (): void => {
+    const card = sent ?? {
+      lead_id: 'PODGLĄD',
+      created_at: new Date().toISOString(),
+      mode: 'demo' as const,
+      project_url: projectUrl,
+      recipient: { id: tenant.id, name: tenant.recipientLabel },
+    };
+    pushDataLayer('config_print', { lead_id: sent?.lead_id ?? null });
+    printProjectCard({ config, price, tenant, snapshot: (sent && leadSnapshot) || onCapture(), lead: card });
+  };
+
   return (
     <div className="output">
       <section className="mail" aria-label="Podgląd maila dla handlowca">
@@ -124,7 +204,7 @@ export function LeadOutputPreview({ config, price, tenant, projectUrl, lead, onO
           <p>
             <span>Temat:</span>{' '}
             <b>
-              Garaż {formatCompact(config.width)} x {formatCompact(config.length)} m - {voivodeship}
+              Garaż {size} - {voivodeship}
             </b>
           </p>
         </div>
@@ -136,38 +216,41 @@ export function LeadOutputPreview({ config, price, tenant, projectUrl, lead, onO
             </div>
           ))}
         </dl>
-        <button type="button" className="button button-primary card-cta" onClick={onOpenForm}>
-          Przetestuj pełny formularz klienta
+        <div className={`cta-row cta-stack card-cta${onOrderB2B ? '' : ' cta-single'}`}>
+          <button type="button" className="button button-primary" onClick={onOpenForm}>
+            Przetestuj pełny formularz wyceny
+          </button>
+          {onOrderB2B && (
+            <button type="button" className="button" onClick={onOrderB2B}>
+              Chcę to na swojej stronie
+            </button>
+          )}
+        </div>
+      </section>
+
+      <section className="project-card" aria-label="Karta projektu dla handlowca">
+        <div className="project-card-head">
+          <h3>Karta projektu dla handlowca</h3>
+          <p>Załącznik do każdego zapytania. Handlowiec od razu wie, co wycenić.</p>
+        </div>
+        <div className="project-card-plan">
+          <PlanDrawing config={config} />
+        </div>
+        <dl className="specs">
+          {facts.map(([term, value]) => (
+            <div key={term}>
+              <dt>{term}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <button type="button" className="button card-cta" onClick={print}>
+          <PrintIcon />
+          <span>Wydrukuj / zapisz kartę PDF</span>
         </button>
       </section>
 
-      <section className="dark" aria-label="Podgląd danych do CRM i reklam">
-        <Tabs className="dark-tabs" label="Rodzaj danych" value={output} options={OUTPUTS} onChange={setOutput} />
-        {output === 'json' ? (
-          <pre className="dark-body" tabIndex={0}>
-            {json}
-          </pre>
-        ) : (
-          <ol className="dark-body events" tabIndex={0} aria-label="Zdarzenia od najnowszego">
-            {events.map((entry) => (
-              <li key={entry.id}>
-                <time dateTime={entry.timestamp}>{new Date(entry.timestamp).toLocaleTimeString('pl-PL')}</time>
-                <b>{entry.event}</b>
-                {Object.keys(entry.payload).length > 0 && <span>{JSON.stringify(entry.payload)}</span>}
-              </li>
-            ))}
-          </ol>
-        )}
-        <p className="dark-note">
-          {output === 'json'
-            ? 'Ten sam zestaw pól trafia do CRM, Arkuszy Google albo na Twój adres webhook.'
-            : 'Lista rośnie przy każdej zmianie w demo. Po formularzu pojawi się generate_lead ze skrótami SHA-256.'}
-        </p>
-        <button type="button" className="button button-on-dark" onClick={() => void copy()}>
-          <CopyIcon />
-          <span aria-live="polite">{copyLabel}</span>
-        </button>
-      </section>
+      <TechnicalPreview json={JSON.stringify(sent ?? buildDraft(config, price, tenant, projectUrl), null, 2)} />
     </div>
   );
 }

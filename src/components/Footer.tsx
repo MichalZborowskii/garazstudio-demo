@@ -22,11 +22,11 @@ export function Footer({ onOrder }: FooterProps) {
             ))}
           </nav>
           <button type="button" className="text-button" onClick={onOrder}>
-            Umów wdrożenie
+            Pokaż na moim cenniku
           </button>
         </div>
         <div className="footer-notes">
-          <p>Konfigurator garaży 3D dla producentów. WordPress i HTML.</p>
+          <p>Konfigurator garaży 3D na Twoją stronę. Wdrożenie pod klucz.</p>
           <p>Wersja pokazowa oferty i narzędzia.</p>
         </div>
       </div>

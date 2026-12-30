@@ -5,9 +5,9 @@
 }
 
 :root {
-  --line: #c3c8cf;
-  --ink: #101214;
-  --muted: #4b525c;
+  --line: #b5c0cb;
+  --ink: #111820;
+  --muted: #4a5663;
   font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
   font-size: 10pt;
   line-height: 1.4;
@@ -68,6 +68,10 @@ a {
   max-height: 76mm;
   margin: 4mm 0;
   object-fit: cover;
+}
+
+.print-photo.is-yard {
+  object-fit: contain;
 }
 
 .print-columns {

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react';
+import { useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, KeyboardEvent, PointerEvent, Ref } from 'react';
 import * as THREE from 'three';
 import { pushDataLayer } from '../engine/analytics';
 import { buildGarage } from '../engine/buildGarageMesh';
@@ -11,6 +11,7 @@ import {
   NEUTRAL_LIGHT,
   applyLightTransfer,
   createPhotoCamera,
+  garageBounds,
   lightTransfer,
   placeOnPhoto,
 } from '../engine/photoMatch';
@@ -20,7 +21,7 @@ import type { SceneKit } from '../engine/scene';
 import { SHADOW_COVERAGE, getContactShadowTexture } from '../engine/textures';
 import { SAMPLE_PRESETS, samplePhotoUrl } from '../engine/types';
 import type { GarageConfig, PriceBreakdown, PriceMode, SamplePreset, YardPlacement } from '../engine/types';
-import { CloseIcon, DownloadIcon, MoveIcon, PencilIcon, UploadIcon } from './Icons';
+import { ChevronIcon, CloseIcon, DownloadIcon, MoveIcon, PencilIcon, UploadIcon } from './Icons';
 import { Slider, Toggle } from './ui';
 
 interface Photo {
@@ -29,7 +30,13 @@ interface Photo {
   image: HTMLImageElement;
 }
 
+export interface YardHandle {
+  /** Zdjęcie działki z garażem jako PNG. Null, gdy zdjęcia nie ma albo przeglądarka nie pozwala go odczytać. */
+  capture(): string | null;
+}
+
 interface YardVisualizerProps {
+  ref?: Ref<YardHandle>;
   /** Ukryta zakładka nie buduje modelu i nie rysuje klatek. */
   isActive: boolean;
   config: GarageConfig;
@@ -45,6 +52,8 @@ interface YardVisualizerProps {
 }
 
 const MAX_EXPORT_SIDE = 1600;
+/** Wtyczka WordPress przyjmuje PNG do 3 MB. Przy tej liczbie pikseli nawet szczegółowe zdjęcie się mieści. */
+const MAX_LEAD_PIXELS = 960_000;
 const MAX_UPLOAD_MB = 20;
 const CAPTION = 'Wizualizacja poglądowa';
 
@@ -208,7 +217,11 @@ function download(dataUrl: string, fileName: string): void {
   link.click();
 }
 
+/** Środek garażu nie wychodzi poza zdjęcie, więc zawsze da się go złapać i wrócić. */
+const clampToPhoto = (value: number): number => Math.min(0.95, Math.max(-0.95, value));
+
 export function YardVisualizer({
+  ref,
   isActive,
   config,
   price,
@@ -223,6 +236,7 @@ export function YardVisualizer({
   const overlayRef = useRef<YardOverlay | null>(null);
   const uploadUrlRef = useRef<string | null>(null);
   const loadIdRef = useRef(0);
+  const gripRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ x: number; y: number; placement: YardPlacement } | null>(null);
   const filterId = `light-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
 
@@ -320,11 +334,15 @@ export function YardVisualizer({
   };
 
   /** Składa zdjęcie, garaż i podpis w jeden obraz PNG. */
-  const compose = (): string | null => {
+  const compose = (maxPixels = Infinity): string | null => {
     const overlay = overlayRef.current;
     if (!photo || !overlay) return null;
     const { naturalWidth, naturalHeight } = photo.image;
-    const ratio = Math.min(1, MAX_EXPORT_SIDE / Math.max(naturalWidth, naturalHeight));
+    const ratio = Math.min(
+      1,
+      MAX_EXPORT_SIDE / Math.max(naturalWidth, naturalHeight),
+      Math.sqrt(maxPixels / (naturalWidth * naturalHeight)),
+    );
     const width = Math.round(naturalWidth * ratio);
     const height = Math.round(naturalHeight * ratio);
     const canvas = document.createElement('canvas');
@@ -346,6 +364,17 @@ export function YardVisualizer({
     return canvas.toDataURL('image/png');
   };
 
+  useImperativeHandle(ref, () => ({
+    capture: () => {
+      try {
+        return compose(MAX_LEAD_PIXELS);
+      } catch {
+        // Zdjęcie z innej domeny bez zgody CORS. Formularz dostanie wtedy widok 3D.
+        return null;
+      }
+    },
+  }));
+
   const handleDownload = (): void => {
     let url: string | null;
     try {
@@ -364,6 +393,8 @@ export function YardVisualizer({
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>): void => {
     if (!event.isPrimary) return;
+    // Palec poza garażem przewija stronę. Mysz i rysik łapią garaż z każdego miejsca zdjęcia.
+    if (event.pointerType === 'touch' && event.target !== gripRef.current) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     dragRef.current = { x: event.clientX, y: event.clientY, placement };
   };
@@ -372,20 +403,19 @@ export function YardVisualizer({
     const drag = dragRef.current;
     if (!drag || !event.isPrimary) return;
     const rect = event.currentTarget.getBoundingClientRect();
-    const clamp = (value: number): number => Math.min(1.1, Math.max(-1.1, value));
     move({
-      x: clamp(drag.placement.x + ((event.clientX - drag.x) / rect.width) * 2),
-      y: clamp(drag.placement.y - ((event.clientY - drag.y) / rect.height) * 2),
+      x: clampToPhoto(drag.placement.x + ((event.clientX - drag.x) / rect.width) * 2),
+      y: clampToPhoto(drag.placement.y - ((event.clientY - drag.y) / rect.height) * 2),
     });
   };
 
   const handleKeyDown = (event: KeyboardEvent): void => {
     const step = event.shiftKey ? 0.08 : 0.02;
     const moves: Partial<Record<string, Partial<YardPlacement>>> = {
-      ArrowLeft: { x: placement.x - step },
-      ArrowRight: { x: placement.x + step },
-      ArrowUp: { y: placement.y + step },
-      ArrowDown: { y: placement.y - step },
+      ArrowLeft: { x: clampToPhoto(placement.x - step) },
+      ArrowRight: { x: clampToPhoto(placement.x + step) },
+      ArrowUp: { y: clampToPhoto(placement.y + step) },
+      ArrowDown: { y: clampToPhoto(placement.y - step) },
     };
     const patch = moves[event.key];
     if (!patch) return;
@@ -397,6 +427,15 @@ export function YardVisualizer({
   // Filtr SVG kosztuje osobny przebieg przy każdej klatce, więc neutralne światło go pomija.
   const isLightNeutral = light.brightness === 1 && light.contrast === 1 && light.warmth === 0;
   const aspect = photo ? photo.image.naturalWidth / photo.image.naturalHeight : 16 / 9;
+  const grip = useMemo((): CSSProperties => {
+    const { left, right, bottom, top } = garageBounds(config, placement, aspect);
+    return {
+      left: `${(left + 1) * 50}%`,
+      top: `${(1 - top) * 50}%`,
+      width: `${(right - left) * 50}%`,
+      height: `${(top - bottom) * 50}%`,
+    };
+  }, [config, placement, aspect]);
   const changeLight = (patch: Partial<LightMatch>): void => {
     setLight((current) => ({ ...current, ...patch }));
   };
@@ -423,6 +462,7 @@ export function YardVisualizer({
               className="stage-layer"
               style={isLightNeutral ? undefined : { filter: `url(#${filterId})` }}
             />
+            {!isUnsupported && <div ref={gripRef} className="stage-grip" style={grip} />}
           </div>
           <svg width="0" height="0" aria-hidden="true" className="sr-only">
             <filter id={filterId} colorInterpolationFilters="sRGB">
@@ -439,7 +479,7 @@ export function YardVisualizer({
             <MoveIcon />
             {isUnsupported
               ? 'Ta przeglądarka nie obsługuje WebGL, więc nie pokażemy garażu na zdjęciu.'
-              : 'Przeciągnij garaż na miejsce. Skalę, kąt i światło ustaw suwakami.'}
+              : 'Przeciągnij garaż na miejsce. Skalę i kąt ustaw suwakami.'}
           </p>
           {message && (
             <p className="stage-message" role="alert">
@@ -465,7 +505,7 @@ export function YardVisualizer({
       <aside className="panel" aria-label="Ustawienia zdjęcia">
         <div className="panel-head">
           <h3>Garaż na zdjęciu działki</h3>
-          <p>Zdjęcie zostaje wyłącznie w Twojej przeglądarce. Nic nie jest wysyłane na serwer.</p>
+          <p>Zdjęcie przetwarzamy w przeglądarce - załączamy je dopiero, gdy wyślesz wycenę.</p>
         </div>
         <div className="panel-scroll">
           <div className="field">
@@ -527,8 +567,11 @@ export function YardVisualizer({
             format={formatMeters}
             onChange={(cameraHeight) => move({ cameraHeight })}
           />
-          <fieldset className="field light-group">
-            <legend className="field-label">Dopasowanie światła</legend>
+          <details className="light-group">
+            <summary>
+              <span>Dopasowanie światła</span>
+              <ChevronIcon />
+            </summary>
             <Slider
               label="Jasność"
               value={light.brightness}
@@ -556,7 +599,7 @@ export function YardVisualizer({
               format={(v) => formatDecimal(v, 2)}
               onChange={(warmth) => changeLight({ warmth })}
             />
-          </fieldset>
+          </details>
           <Toggle
             label="Cień kontaktowy"
             checked={hasShadow}

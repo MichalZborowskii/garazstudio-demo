@@ -50,6 +50,7 @@ export interface TenantConfig {
 export const DEFAULT_TENANT: TenantConfig = {
   id: 'demo',
   brandName: 'GarażStudio',
+  accentColor: '#1B4B7A',
   priceMode: 'range',
   recipientLabel: 'Przykładowy Producent',
   features: {
@@ -144,6 +145,8 @@ export function resolveTenantConfig(raw: Partial<TenantConfig> = {}): TenantConf
   if (typeof raw.requireDemoSms === 'boolean') tenant.requireDemoSms = raw.requireDemoSms;
   if (typeof raw.accentColor === 'string' && /^#[0-9a-f]{6}$/i.test(raw.accentColor)) {
     tenant.accentColor = raw.accentColor;
+  } else if (base.accentColor) {
+    tenant.accentColor = base.accentColor;
   }
   return tenant;
 }

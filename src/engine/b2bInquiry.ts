@@ -2,7 +2,6 @@
 export interface B2BInquiry {
   plan: string;
   setup: string;
-  platform: string;
   website: string;
   firstName: string;
   phone: string;
@@ -18,11 +17,10 @@ export function inquiryText(inquiry: B2BInquiry): string {
     'proszę o kontakt w sprawie wdrożenia konfiguratora GarażStudio.',
     '',
     `Pakiet: ${inquiry.plan} (${inquiry.setup})`,
-    `System strony: ${inquiry.platform}`,
     `Adres strony: ${inquiry.website || 'nie podano'}`,
     `Imię: ${inquiry.firstName}`,
     `Telefon: ${inquiry.phone}`,
-    `E-mail: ${inquiry.email}`,
+    `E-mail: ${inquiry.email || 'nie podano'}`,
     '',
     'Zgadzam się na kontakt telefoniczny i mailowy w sprawie oferty GarażStudio.',
   ].join('\n');

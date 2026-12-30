@@ -31,19 +31,19 @@ export function App({ tenant = DEFAULT_TENANT }: AppProps) {
     <div style={accentStyle(tenant)}>
       <Header onOrder={orderDefault} />
       <main>
-        <Hero onStartDemo={() => configuratorRef.current?.showConfigurator()} />
+        <Hero onStartDemo={() => configuratorRef.current?.showConfigurator()} onOrder={orderDefault} />
         <MetricsSection />
         <section id="demo" className="section section-paper">
           <div className="container">
             <SectionHead
-              kicker="01 / DEMO NA ŻYWO"
+              kicker="DEMO NA ŻYWO"
               title="Przetestuj to, co zobaczy Twój klient"
               lead="Ustaw dowolny garaż, przymierz go na zdjęciu działki, a potem sprawdź, jak gotowe zapytanie trafia do Twojego handlowca."
             />
-            <ConfiguratorApp ref={configuratorRef} tenant={tenant} showLeadPreview />
+            <ConfiguratorApp ref={configuratorRef} tenant={tenant} showLeadPreview onOrderB2B={orderDefault} />
           </div>
         </section>
-        <ImplementationSection />
+        <ImplementationSection onOrder={orderDefault} />
         <ExamplesSection tenant={tenant} onLoadPreset={(preset) => configuratorRef.current?.loadPreset(preset)} />
         <PricingSection onSelect={setInquiryPlan} />
         <FaqSection />

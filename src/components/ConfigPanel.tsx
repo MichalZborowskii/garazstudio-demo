@@ -91,6 +91,8 @@ interface ConfigPanelProps {
   issues: readonly ValidationIssue[];
   price: PriceBreakdown;
   tenant: TenantConfig;
+  /** Strona sprzedażowa: przy cenie stoi informacja, że stawki są przykładowe. */
+  isDemo?: boolean;
   onChange: (patch: Partial<GarageConfig>) => void;
   onShowYard: () => void;
   onRequestQuote: () => void;
@@ -482,11 +484,44 @@ function OpeningsEditor({ config, onChange }: GateEditorProps) {
   );
 }
 
+interface PriceBreakdownListProps {
+  price: PriceBreakdown;
+  /** Przy widełkach suma kwot pozycji zdradziłaby dokładną cenę, więc zostają same nazwy. */
+  hasAmounts: boolean;
+}
+
+export function PriceBreakdownList({ price, hasAmounts }: PriceBreakdownListProps) {
+  if (!hasAmounts) {
+    return (
+      <ul>
+        {price.items.map((item) => (
+          <li key={item.id}>{item.label}</li>
+        ))}
+      </ul>
+    );
+  }
+  return (
+    <dl>
+      {price.items.map((item) => (
+        <div key={item.id}>
+          <dt>{item.label}</dt>
+          <dd>{formatPln(item.amount)}</dd>
+        </div>
+      ))}
+      <div className="breakdown-total">
+        <dt>Razem brutto</dt>
+        <dd>{formatPln(price.totalGross)}</dd>
+      </div>
+    </dl>
+  );
+}
+
 export function ConfigPanel({
   config,
   issues,
   price,
   tenant,
+  isDemo = false,
   onChange,
   onShowYard,
   onRequestQuote,
@@ -761,18 +796,7 @@ export function ConfigPanel({
           <>
             {isBreakdownOpen && (
               <div className="breakdown" id="price-breakdown">
-                <dl>
-                  {price.items.map((item) => (
-                    <div key={item.id}>
-                      <dt>{item.label}</dt>
-                      <dd>{formatPln(item.amount)}</dd>
-                    </div>
-                  ))}
-                  <div className="breakdown-total">
-                    <dt>Razem brutto</dt>
-                    <dd>{formatPln(price.totalGross)}</dd>
-                  </div>
-                </dl>
+                <PriceBreakdownList price={price} hasAmounts={priceMode === 'exact'} />
               </div>
             )}
             <button
@@ -789,6 +813,9 @@ export function ConfigPanel({
               </span>
             </button>
           </>
+        )}
+        {isDemo && !isPriceHidden && (
+          <p className="hint price-note">Ceny poglądowe - na Twojej stronie Twój cennik.</p>
         )}
         <div className={features.yardMatch ? 'cta-row' : 'cta-row cta-single'}>
           {features.yardMatch && (

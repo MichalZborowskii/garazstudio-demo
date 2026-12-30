@@ -48,6 +48,13 @@ export const RulerIcon = createIcon(<path d="M3 15.5 15.5 3 21 8.5 8.5 21zM7 11.
 export const ChevronIcon = createIcon(<path d="m6 15 6-6 6 6" />);
 export const PlusIcon = createIcon(<path d="M12 5v14M5 12h14" />);
 export const MenuIcon = createIcon(<path d="M4 7h16M4 12h16M4 17h16" />);
+export const MoreIcon = createIcon(
+  <>
+    <circle cx="5" cy="12" r="1.4" />
+    <circle cx="12" cy="12" r="1.4" />
+    <circle cx="19" cy="12" r="1.4" />
+  </>,
+);
 export const CloseIcon = createIcon(<path d="M6 6l12 12M18 6 6 18" />);
 export const UploadIcon = createIcon(<path d="M12 16V5M7.5 9 12 4.5 16.5 9M4 16v3.5h16V16" />);
 export const DownloadIcon = createIcon(<path d="M12 4v11M7.5 11 12 15.5 16.5 11M4 16v3.5h16V16" />);
@@ -88,8 +95,8 @@ export const GateDoubleIcon = createIcon(<path d="M4 20V5h16v15M12 5v15M10 12.5v
 export function LogoMark(props: IconProps) {
   return (
     <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true" focusable="false" {...props}>
-      <path d="M3 13 16 5l13 8v14H3z" fill="#101214" />
-      <path d="M8 16h16v3H8zM8 20.5h16v3H8zM8 25h16v2H8z" fill="#C2410C" />
+      <path d="M3 13 16 5l13 8v14H3z" fill="currentColor" />
+      <path d="M8 16h16v3H8zM8 20.5h16v3H8zM8 25h16v2H8z" style={{ fill: 'var(--logo-accent, var(--accent))' }} />
     </svg>
   );
 }

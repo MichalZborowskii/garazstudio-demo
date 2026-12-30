@@ -15,14 +15,8 @@ interface B2BInquiryModalProps {
   onClose: () => void;
 }
 
-type Platform = 'wordpress' | 'other';
 type FieldName = 'website' | 'firstName' | 'phone' | 'email' | 'consent';
 type Errors = Partial<Record<FieldName, string>>;
-
-const PLATFORM_OPTIONS: readonly { value: Platform; label: string }[] = [
-  { value: 'wordpress', label: 'WordPress' },
-  { value: 'other', label: 'Inny / nie wiem' },
-];
 
 const ENDPOINT = import.meta.env.VITE_B2B_ENDPOINT?.trim() ?? '';
 const RECIPIENT = import.meta.env.VITE_B2B_EMAIL?.trim() ?? '';
@@ -76,7 +70,6 @@ function InquirySummary({ inquiry, onEdit }: { inquiry: B2BInquiry; onEdit: () =
 
 export function B2BInquiryModal({ initialPlan, onClose }: B2BInquiryModalProps) {
   const [plan, setPlan] = useState(initialPlan);
-  const [platform, setPlatform] = useState<Platform>('wordpress');
   const [values, setValues] = useState({ website: '', firstName: '', phone: '', email: '' });
   const [hasConsent, setHasConsent] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
@@ -102,7 +95,6 @@ export function B2BInquiryModal({ initialPlan, onClose }: B2BInquiryModalProps) 
   const inquiry: B2BInquiry = {
     plan: labelOf(PLAN_OPTIONS, plan),
     setup: PLAN_SETUP[plan],
-    platform: labelOf(PLATFORM_OPTIONS, platform),
     website: values.website.trim(),
     firstName: values.firstName.trim(),
     phone: toE164(values.phone),
@@ -129,7 +121,7 @@ export function B2BInquiryModal({ initialPlan, onClose }: B2BInquiryModalProps) 
     if (website && !/^\S+\.\S{2,}$/.test(website)) next.website = 'Wpisz adres, np. twojafirma.pl.';
     if (values.firstName.trim().length < 2) next.firstName = 'Wpisz imię.';
     if (!isValidPhone(values.phone)) next.phone = 'Wpisz 9 cyfr numeru telefonu.';
-    if (!isValidEmail(values.email)) next.email = 'Sprawdź adres e-mail.';
+    if (values.email.trim() && !isValidEmail(values.email)) next.email = 'Sprawdź adres e-mail.';
     if (!hasConsent) next.consent = 'Bez tej zgody nie możemy się odezwać.';
     setErrors(next);
     if (Object.keys(next).length === 0) {
@@ -165,10 +157,12 @@ export function B2BInquiryModal({ initialPlan, onClose }: B2BInquiryModalProps) 
   }
 
   return (
-    <Modal title="Zapytanie o wdrożenie" onClose={onClose} closeOnBackdrop={false} className="modal-inquiry">
+    <Modal title="Pokaż na moim cenniku" onClose={onClose} closeOnBackdrop={false} className="modal-inquiry">
       <form ref={formRef} className="stack" noValidate onSubmit={submit}>
+        <p className="modal-lead-text">
+          Zostaw numer telefonu i adres strony. Oddzwonimy i pokażemy, jak konfigurator zadziała z Twoją ofertą.
+        </p>
         <Choice legend="Pakiet" columns={1} value={plan} options={PLAN_OPTIONS} onChange={setPlan} />
-        <Choice legend="System strony" value={platform} options={PLATFORM_OPTIONS} onChange={setPlatform} />
         <TextField
           label="Adres obecnej strony (opcjonalnie)"
           inputMode="url"
@@ -179,7 +173,7 @@ export function B2BInquiryModal({ initialPlan, onClose }: B2BInquiryModalProps) 
         <TextField label="Imię" autoComplete="given-name" {...bind('firstName')} />
         <div className="pair">
           <TextField label="Telefon" type="tel" autoComplete="tel" placeholder="600 000 000" {...bind('phone')} />
-          <TextField label="E-mail" type="email" autoComplete="email" {...bind('email')} />
+          <TextField label="E-mail (opcjonalnie)" type="email" autoComplete="email" {...bind('email')} />
         </div>
         <div className="consent">
           <input

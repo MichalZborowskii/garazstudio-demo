@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getFootprint } from './geometry';
+import { getFootprint, peakHeight } from './geometry';
 import type { GarageConfig, YardPlacement } from './types';
 
 /** Dopasowanie światła garażu do zdjęcia. Wartość neutralna: 1, 1, 0. */
@@ -38,6 +38,8 @@ export function applyLightTransfer(pixels: Uint8ClampedArray, { gain, offset }: 
 
 const CAMERA_DISTANCE = 13;
 const CAMERA_FOV = 35;
+/** Najwęższy kadr, w którym garaż mieści się bez pomniejszania. Pionowe zdjęcie z telefonu jest węższe. */
+const FULL_SCALE_ASPECT = 1.35;
 
 export function createPhotoCamera(): THREE.PerspectiveCamera {
   return new THREE.PerspectiveCamera(CAMERA_FOV, 1, 0.1, 100);
@@ -65,7 +67,9 @@ export function placeOnPhoto(
   camera.updateMatrixWorld();
 
   const middle = new THREE.Vector3(0, config.wallHeight / 2, 0).project(camera);
-  const { scale, x, y } = placement;
+  // Pole widzenia jest stałe w pionie, więc wąskie zdjęcie ucinałoby garaż po bokach.
+  const scale = placement.scale * Math.min(1, aspect / FULL_SCALE_ASPECT);
+  const { x, y } = placement;
   const shift = new THREE.Matrix4().set(
     scale, 0, 0, x,
     0, scale, 0, y - scale * middle.y,
@@ -74,4 +78,32 @@ export function placeOnPhoto(
   );
   camera.projectionMatrix.premultiply(shift);
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+}
+
+/** Prostokąt na zdjęciu w układzie od -1 do 1, gdzie góra i prawa strona są dodatnie. */
+export interface PhotoBounds {
+  left: number;
+  right: number;
+  bottom: number;
+  top: number;
+}
+
+/** Miejsce, które garaż zajmuje na zdjęciu. Wyznacza obszar przeciągania palcem. */
+export function garageBounds(config: GarageConfig, placement: YardPlacement, aspect: number): PhotoBounds {
+  const camera = createPhotoCamera();
+  const pivot = new THREE.Group();
+  const content = new THREE.Group();
+  pivot.add(content);
+  placeOnPhoto(camera, pivot, config, placement, aspect);
+  pivot.updateMatrixWorld(true);
+
+  const { xMin, xMax, zMin, zMax } = getFootprint(config);
+  const corners = [xMin, xMax].flatMap((x) =>
+    [0, peakHeight(config)].flatMap((y) =>
+      [zMin, zMax].map((z) => new THREE.Vector3(x, y, z).applyMatrix4(content.matrixWorld).project(camera)),
+    ),
+  );
+  const xs = corners.map((corner) => corner.x);
+  const ys = corners.map((corner) => corner.y);
+  return { left: Math.min(...xs), right: Math.max(...xs), bottom: Math.min(...ys), top: Math.max(...ys) };
 }

@@ -15,7 +15,7 @@ const RESET = `:host {
   display: block;
   box-sizing: border-box;
   font-family: ${FONT};
-  color: #101214;
+  color: #111820;
 }
 
 /* Styl strony może trafić w sam element osadzenia. Drugi reset, już wewnątrz, odcina dziedziczenie. */

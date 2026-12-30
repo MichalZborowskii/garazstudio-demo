@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { CloseIcon, LogoMark, MenuIcon } from './Icons';
 
 export const NAV_LINKS = [
-  { label: 'Demo 3D', href: '#demo' },
-  { label: 'WordPress', href: '#wdrozenie' },
+  { label: 'Konfigurator', href: '#demo' },
+  { label: 'Jak to działa', href: '#wdrozenie' },
+  { label: 'Przykłady', href: '#przyklady' },
   { label: 'Cennik', href: '#cennik' },
-  { label: 'FAQ', href: '#faq' },
+  { label: 'Pytania', href: '#faq' },
 ] as const;
 
 interface HeaderProps {
@@ -41,19 +42,18 @@ export function Header({ onOrder }: HeaderProps) {
               {label}
             </a>
           ))}
-          <button
-            type="button"
-            className="button button-dark menu-cta"
-            onClick={() => {
-              closeMenu();
-              onOrder();
-            }}
-          >
-            Zamów wdrożenie
-          </button>
         </nav>
-        <button type="button" className="button button-dark header-cta" onClick={onOrder}>
-          Zamów wdrożenie
+        {/* Na telefonie przycisk zostaje obok menu, tylko z krótszym napisem. */}
+        <button
+          type="button"
+          className="button button-light header-cta"
+          onClick={() => {
+            closeMenu();
+            onOrder();
+          }}
+        >
+          <span className="label-long">Pokaż na moim cenniku</span>
+          <span className="label-short">Pokaż u mnie</span>
         </button>
         <button
           ref={menuButtonRef}

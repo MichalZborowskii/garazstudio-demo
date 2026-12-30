@@ -17,36 +17,49 @@ const PLANS: readonly Plan[] = [
     id: 'start',
     name: 'Start',
     price: '299 zł netto / mies.',
-    audience: 'Dla firm startujących z własnym konfiguratorem 3D.',
-    setup: 'Wdrożenie z cennikiem: 690 zł netto (jednorazowo)',
+    audience: 'Dla firm, które chcą mieć własny konfigurator 3D na stronie.',
+    setup: 'Wdrożenie: 690 zł netto',
     features: [
-      'Pełny konfigurator 3D (7 dachów, wymiary 3-12 x 3-10 m, 16 kolorów, 1-3 bramy)',
-      'Swobodne okna i drzwi na wszystkich 4 ścianach z pozycją w cm i kontrolą kolizji',
-      'Przymiarka 3D na zdjęciu działki klienta (100% w przeglądarce)',
-      'Rzut techniczny 2D z wymiarami otworów i link odtwarzający projekt',
-      'Gotowa wtyczka WordPress .zip ([garazstudio]) lub osadzenie HTML bez iframe',
-      'Wysyłka zapytań na e-mail ze zrzutem 3D i czysta karta PDF do druku',
-      '1 aktualizacja cennika na kwartał i wsparcie zgodności przeglądarek w cenie',
+      'Pełny konfigurator 3D: 7 dachów, 16 kolorów, 1-3 bramy, okna i drzwi, które nie nachodzą na siebie',
+      'Przymiarka garażu na zdjęciu działki klienta',
+      'Rzut 2D z wymiarami w cm i link do projektu',
+      'Podpięcie na Twojej obecnej stronie',
+      'Zapytania na e-mail ze zrzutem 3D i kartą projektu do druku lub PDF',
+      '1 aktualizacja cennika na kwartał',
     ],
     cta: 'Wybieram pakiet Start',
   },
   {
     id: 'pro',
-    name: 'Pro + Analityka Ads',
+    name: 'Pro',
     price: '499 zł netto / mies.',
-    audience: 'Dla producentów z pełną ofertą wiat i kampaniami Ads.',
-    setup: 'Wdrożenie cennika i pomiaru: 1 190 zł netto (jednorazowo)',
+    audience: 'Dla producentów z pełną ofertą, wiatami i własnymi reklamami.',
+    setup: 'Wdrożenie: 1 190 zł netto',
     features: [
-      'Wszystko z pakietu Start (z własnym logo i kolorystyką firmy)',
-      'Wiaty boczne 2-4 m z niezależną zabudową 3 ścian (ażur lub pełna blacha)',
-      'Blacha na rąbek stojący, furtki w bramach i przeszklenia segmentowe',
-      'Pomiar GA4, Google Ads (Enhanced Conversions SHA-256) i Meta Pixel',
-      'Wysyłka leadów webhookiem do CRM, Make lub Arkuszy Google',
-      'Ukryty cennik po stronie serwera WordPress (brak stawek w kodzie strony)',
-      'Do 2 zmian cennika lub opcji w miesiącu i priorytetowe wsparcie w sezonie',
+      'Wszystko z pakietu Start, z Twoim logo i kolorystyką',
+      'Wiaty boczne z zabudową, rąbek stojący, furtki i przeszklenia bram',
+      'Pomiar skuteczności reklam Google i Meta',
+      'Wysyłka zapytań do CRM lub Arkuszy Google',
+      'Opcja ukrytego cennika, żeby konkurencja nie widziała stawek',
+      'Do 2 zmian cen lub opcji w miesiącu',
     ],
     cta: 'Wybieram pakiet Pro',
-    tag: 'POLECANY POD REKLAMY',
+  },
+  {
+    id: 'pro-ads',
+    name: 'Konfigurator + Klienci z Ads',
+    price: 'Wycena indywidualna',
+    audience: 'Dla firm, które chcą konfigurator i stały dopływ zapytań z reklam.',
+    setup: 'Konfigurator Pro + prowadzenie reklam',
+    features: [
+      'Pełny pakiet Konfigurator Pro wdrożony pod klucz',
+      'Budowa i prowadzenie Google Ads i Meta Ads pod gotowe zapytania',
+      'Reklamy ustawione pod droższe garaże zamiast pustych kliknięć',
+      'Czytelny raport: ile było zapytań i ile kosztowało jedno',
+      'Budżet reklamowy płacisz bezpośrednio do Google i Meta',
+    ],
+    cta: 'Umów rozmowę o Ads',
+    tag: 'POLECANY',
   },
 ];
 
@@ -58,15 +71,15 @@ export function PricingSection({ onSelect }: PricingSectionProps) {
   return (
     <section id="cennik" className="section">
       <div className="container">
-        <SectionHead kicker="04 / PAKIETY I UTRZYMANIE" title="Stały abonament bez prowizji od sprzedaży" />
-        <div className="cards">
+        <SectionHead kicker="PAKIETY I CENY" title="Stały abonament bez prowizji od sprzedaży" />
+        <div className="plans">
           {PLANS.map(({ id, name, price, audience, setup, features, cta, tag }) => (
             <article key={id} className="card plan" data-featured={tag ? true : undefined}>
               {tag && <p className="plan-tag mono">{tag}</p>}
               <h3>{name}</h3>
               <p className="plan-price mono">{price}</p>
               <p className="plan-audience">{audience}</p>
-              <p className="plan-setup mono">{setup}</p>
+              <p className="plan-setup">{setup}</p>
               <ul className="plan-features">
                 {features.map((feature) => (
                   <li key={feature}>{feature}</li>
@@ -82,21 +95,9 @@ export function PricingSection({ onSelect }: PricingSectionProps) {
             </article>
           ))}
         </div>
-        <div className="ads-bar">
-          <div className="ads-bar-text">
-            <h3>Opcjonalnie: prowadzenie Google Ads i Meta Ads pod sprzedaż garaży</h3>
-            <p>
-              Ustawiamy i optymalizujemy kampanie pod wysłane konfiguracje oraz wyższą wartość projektu, nie pod
-              przypadkowe kliknięcia.
-            </p>
-          </div>
-          <button type="button" className="button" onClick={() => onSelect('pro-ads')}>
-            Zapytaj o pakiet z Ads
-          </button>
-        </div>
         <p className="hint pricing-note">
-          Podane kwoty są cenami netto (należy doliczyć VAT). Osadzenie HTML poza WordPressem wymaga adresu, który
-          odbiera zapytania, np. webhooka CRM.
+          Ceny netto, należy doliczyć VAT. Opłata za wdrożenie jest jednorazowa. Budżet reklamowy nie wchodzi w cenę
+          pakietu.
         </p>
       </div>
     </section>

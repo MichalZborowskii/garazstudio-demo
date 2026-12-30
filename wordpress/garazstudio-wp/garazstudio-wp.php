@@ -207,7 +207,7 @@ function garazstudio_render_settings(): void
                     <th scope="row"><label for="garazstudio-tenant_json">Cennik i opcje (JSON)</label></th>
                     <td>
                         <textarea id="garazstudio-tenant_json" class="large-text code" rows="16" spellcheck="false" name="<?php echo esc_attr(GARAZSTUDIO_OPTION); ?>[tenant_json]"><?php echo esc_textarea(is_string($draft) ? $draft : $settings['tenant_json']); ?></textarea>
-                        <p class="description">Przykład: <code>{ "accentColor": "#C2410C", "pricing": { "mode": "matrix", "matrix": { "3x5": 5200, "6x5": 9800 } } }</code></p>
+                        <p class="description">Przykład: <code>{ "accentColor": "#1B4B7A", "pricing": { "mode": "matrix", "matrix": { "3x5": 5200, "6x5": 9800 } } }</code></p>
                     </td>
                 </tr>
             </table>
@@ -431,10 +431,10 @@ function garazstudio_write_png($data_url, string $name): ?string
 
 function garazstudio_table(string $title, array $rows): string
 {
-    $html = '<h2 style="margin:24px 0 8px;font-size:16px;color:#101214">' . esc_html($title) . '</h2><table style="width:100%;border-collapse:collapse;font-size:14px">';
+    $html = '<h2 style="margin:24px 0 8px;font-size:16px;color:#111820">' . esc_html($title) . '</h2><table style="width:100%;border-collapse:collapse;font-size:14px">';
     foreach ($rows as $row) {
         $html .= sprintf(
-            '<tr><td style="padding:7px 16px 7px 0;border-bottom:1px solid #E2E4E8;color:#4B525C;width:180px;vertical-align:top">%s</td><td style="padding:7px 0;border-bottom:1px solid #E2E4E8;color:#101214">%s</td></tr>',
+            '<tr><td style="padding:7px 16px 7px 0;border-bottom:1px solid #D3DAE1;color:#4A5663;width:180px;vertical-align:top">%s</td><td style="padding:7px 0;border-bottom:1px solid #D3DAE1;color:#111820">%s</td></tr>',
             esc_html($row[0]),
             esc_html($row[1])
         );
@@ -458,7 +458,7 @@ function garazstudio_mail_html(array $lead, array $specification, array $price, 
         ['Ocena zapytania', sprintf('%s (%d/100)', $lead['lead_label'] ?? '', (int) ($lead['lead_score'] ?? 0))],
     ];
 
-    $html = '<div style="max-width:680px;margin:0 auto;font-family:Arial,sans-serif;color:#101214">';
+    $html = '<div style="max-width:680px;margin:0 auto;font-family:Arial,sans-serif;color:#111820">';
     if ($settings['logo_url'] !== '') {
         $html .= '<img src="' . esc_url($settings['logo_url']) . '" alt="" style="max-width:180px;max-height:60px">';
     }
@@ -467,12 +467,12 @@ function garazstudio_mail_html(array $lead, array $specification, array $price, 
     $html .= garazstudio_table('Garaż', $specification);
     $html .= garazstudio_table('Cena brutto', $price);
     if ($url !== '') {
-        $html .= '<p style="margin:24px 0"><a href="' . esc_url($url) . '" style="display:inline-block;padding:12px 18px;background:#C2410C;color:#FFFFFF;text-decoration:none">Otwórz ten garaż w 3D</a></p>';
+        $html .= '<p style="margin:24px 0"><a href="' . esc_url($url) . '" style="display:inline-block;padding:12px 18px;background:#1B4B7A;color:#FFFFFF;text-decoration:none">Otwórz ten garaż w 3D</a></p>';
     }
     if ($images) {
         $html .= '<p style="font-size:14px">W załączniku: ' . esc_html(implode(', ', array_keys($images))) . '.</p>';
     }
-    $html .= '<p style="font-size:12px;color:#4B525C">Numer: ' . esc_html($lead['lead_id']) . '<br>Zgoda klienta: ' . esc_html($lead['consent']['text'] ?? '') . '</p>';
+    $html .= '<p style="font-size:12px;color:#4A5663">Numer: ' . esc_html($lead['lead_id']) . '<br>Zgoda klienta: ' . esc_html($lead['consent']['text'] ?? '') . '</p>';
 
     return $html . '</div>';
 }
