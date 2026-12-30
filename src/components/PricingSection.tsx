@@ -75,10 +75,12 @@ export function PricingSection({ onSelect }: PricingSectionProps) {
         <div className="plans">
           {PLANS.map(({ id, name, price, audience, setup, features, cta, tag }) => (
             <article key={id} className="card plan" data-featured={tag ? true : undefined}>
-              {tag && <p className="plan-tag mono">{tag}</p>}
-              <h3>{name}</h3>
-              <p className="plan-price mono">{price}</p>
-              <p className="plan-audience">{audience}</p>
+              <div className="plan-head">
+                {tag && <p className="plan-tag mono">{tag}</p>}
+                <h3>{name}</h3>
+                <p className="plan-price mono">{price}</p>
+                <p className="plan-audience">{audience}</p>
+              </div>
               <p className="plan-setup">{setup}</p>
               <ul className="plan-features">
                 {features.map((feature) => (

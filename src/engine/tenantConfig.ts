@@ -50,7 +50,7 @@ export interface TenantConfig {
 export const DEFAULT_TENANT: TenantConfig = {
   id: 'demo',
   brandName: 'GarażStudio',
-  accentColor: '#1B4B7A',
+  accentColor: '#1D4ED8',
   priceMode: 'range',
   recipientLabel: 'Przykładowy Producent',
   features: {

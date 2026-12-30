@@ -48,7 +48,7 @@ function GateSymbol({ gate }: { gate: GateItem }) {
   const wicket = gate.hasWicket && (
     <path
       d={gate.type === 'doubleLeaf' ? `M${w * 0.75 - 38} ${-WALL / 2}h76` : `M${w / 2 - 42} ${-WALL / 2}h84`}
-      stroke="#1B4B7A"
+      stroke="#1D4ED8"
       strokeWidth="8"
     />
   );
@@ -112,7 +112,7 @@ function CarportPlan({ config }: { config: GarageConfig }) {
   const postX = outer - side * (WALL + post / 2 + 1);
   return (
     <>
-      <rect x={Math.min(wall, outer)} y={-half} width={config.carportWidth * CM} height={2 * half} fill="#EEF1F4" />
+      <rect x={Math.min(wall, outer)} y={-half} width={config.carportWidth * CM} height={2 * half} fill="#EEF2F7" />
       <path d={`M${wall} ${half - inset}H${outer}`} {...FILL_STROKES[config.carportFrontWall]} />
       <path d={`M${wall} ${inset - half}H${outer}`} {...FILL_STROKES[config.carportBackWall]} />
       <path d={`M${outer - side * inset} ${-half}V${half}`} {...FILL_STROKES[config.carportSideWall]} />

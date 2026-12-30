@@ -26,7 +26,7 @@ export function Footer({ onOrder }: FooterProps) {
           </button>
         </div>
         <div className="footer-notes">
-          <p>Konfigurator garaży 3D na Twoją stronę. Wdrożenie pod klucz.</p>
+          <p>GarażStudio - Michał Zborowski</p>
           <p>Wersja pokazowa oferty i narzędzia.</p>
         </div>
       </div>

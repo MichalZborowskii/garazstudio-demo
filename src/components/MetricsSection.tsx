@@ -6,8 +6,8 @@ const METRICS = [
   },
   {
     value: '5-7 dni',
-    label: 'wdrożenie pod klucz na Twojej stronie',
-    text: 'Przekazujesz cennik i logo. Całą konfigurację i podpięcie robimy za Ciebie.',
+    label: 'wdrożenie na Twojej stronie',
+    text: 'Konfigurację, podpięcie i test zapytania robimy za Ciebie.',
   },
   {
     value: '100% danych',

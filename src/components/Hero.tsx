@@ -2,8 +2,8 @@ import { SAMPLES_URL } from '../engine/types';
 
 const FACTS = [
   { title: 'Działa na każdej stronie', detail: 'WordPress, sklep lub własna strona' },
-  { title: 'Wdrożenie w 5-7 dni', detail: 'Pod klucz z Twoim cennikiem i logo' },
-  { title: 'Od 299 zł netto', detail: 'Stały abonament, 0% prowizji' },
+  { title: 'Wdrożenie pod klucz', detail: 'Ty wysyłasz tylko cennik i logo' },
+  { title: 'Od 299 zł netto', detail: 'Stały abonament miesięczny' },
 ] as const;
 
 interface HeroProps {

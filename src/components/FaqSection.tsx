@@ -3,9 +3,14 @@ import { SectionHead } from './SectionHead';
 
 const QUESTIONS = [
   {
-    question: 'Czy muszę sam coś instalować lub znać się na stronie?',
+    question: 'Czy muszę sam coś instalować i ile to trwa?',
     answer:
-      'Nie. Wysyłasz cennik, logo i dostęp do strony albo kontakt do osoby, która się nią zajmuje. Konfigurator ustawiamy, podpinamy i testujemy za Ciebie.',
+      'Nie. Wysyłasz cennik, logo i dostęp do strony albo kontakt do osoby, która się nią zajmuje. W 5-7 dni roboczych wprowadzamy stawki, podpinamy konfigurator i sprawdzamy testowe zapytanie.',
+  },
+  {
+    question: 'Co dokładnie dostaję w zapytaniu i gdzie ono trafia?',
+    answer:
+      'Kontakt do klienta, wymiary, rzut 2D z odległościami bram, drzwi i okien w cm oraz link, który otwiera ten sam garaż w 3D. Zapytanie przychodzi na e-mail. W pakiecie Pro może też trafiać do CRM albo Arkuszy Google.',
   },
   {
     question: 'Co po podwyżce cen stali?',
@@ -18,24 +23,9 @@ const QUESTIONS = [
       'Tak. Możesz pokazać dokładną cenę, same widełki albo przycisk zapytania bez żadnej kwoty. Pełną opcję ukrytego cennika ma pakiet Pro.',
   },
   {
-    question: 'Ile trwa uruchomienie na mojej stronie?',
-    answer:
-      '5-7 dni roboczych od przekazania cennika, logo i dostępu do strony. W tym czasie wprowadzamy stawki, podpinamy konfigurator i sprawdzamy testowe zapytanie.',
-  },
-  {
     question: 'Jak działa pakiet z reklamami Google i Meta?',
     answer:
-      'Wdrażamy konfigurator Pro, a potem budujemy i prowadzimy reklamy, które kierują klientów prosto do niego. Reklamy ustawiamy pod wysłane zapytania i wartość garażu, a nie pod same kliknięcia. Budżet reklamowy płacisz bezpośrednio do Google i Meta, a od nas dostajesz raport z liczbą i kosztem zapytań.',
-  },
-  {
-    question: 'Co daje rzut 2D i link do projektu?',
-    answer:
-      'Rzut 2D pokazuje garaż z góry, z wymiarami i odległością każdej bramy, drzwi i okna od narożnika w cm. Link otwiera dokładnie ten sam garaż w 3D, więc handlowiec i klient rozmawiają o tym samym projekcie. Klient nie musi zakładać konta.',
-  },
-  {
-    question: 'Czy zapytania mogą wpadać do CRM albo Arkuszy Google?',
-    answer:
-      'Tak, w pakiecie Pro. Każde zapytanie przychodzi na e-mail, a dodatkowo może trafiać do Twojego CRM albo do arkusza.',
+      'Wdrażamy konfigurator Pro, a potem prowadzimy reklamy, które kierują klientów prosto do niego. Ustawiamy je pod wysłane zapytania i wartość garażu, a nie pod same kliknięcia. Budżet reklamowy płacisz bezpośrednio do Google i Meta, a od nas dostajesz raport z liczbą i kosztem zapytań.',
   },
   {
     question: 'Informacje techniczne (dla Twojego informatyka lub agencji)',

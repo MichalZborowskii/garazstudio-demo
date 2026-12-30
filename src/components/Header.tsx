@@ -4,7 +4,7 @@ import { CloseIcon, LogoMark, MenuIcon } from './Icons';
 export const NAV_LINKS = [
   { label: 'Konfigurator', href: '#demo' },
   { label: 'Jak to działa', href: '#wdrozenie' },
-  { label: 'Przykłady', href: '#przyklady' },
+  { label: 'Opinie', href: '#opinie' },
   { label: 'Cennik', href: '#cennik' },
   { label: 'Pytania', href: '#faq' },
 ] as const;

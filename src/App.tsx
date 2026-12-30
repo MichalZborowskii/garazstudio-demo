@@ -12,7 +12,9 @@ import { ImplementationSection } from './components/ImplementationSection';
 import { MetricsSection } from './components/MetricsSection';
 import type { PlanId } from './components/plans';
 import { PricingSection } from './components/PricingSection';
+import { RoiCalculatorSection } from './components/RoiCalculatorSection';
 import { SectionHead } from './components/SectionHead';
+import { TrustSection } from './components/TrustSection';
 import { DEFAULT_TENANT } from './engine/tenantConfig';
 import type { TenantConfig } from './engine/tenantConfig';
 
@@ -45,6 +47,8 @@ export function App({ tenant = DEFAULT_TENANT }: AppProps) {
         </section>
         <ImplementationSection onOrder={orderDefault} />
         <ExamplesSection tenant={tenant} onLoadPreset={(preset) => configuratorRef.current?.loadPreset(preset)} />
+        <RoiCalculatorSection onOrder={orderDefault} />
+        <TrustSection onOrder={orderDefault} />
         <PricingSection onSelect={setInquiryPlan} />
         <FaqSection />
       </main>

@@ -34,7 +34,7 @@ W trybie ukrytym wtyczka usuwa stawki, zanim wyśle stronę do przeglądarki. Je
 Cena bazowa z tabeli rozmiarów (szerokość x długość w metrach, kwoty brutto):
 
 {
-  "accentColor": "#1B4B7A",
+  "accentColor": "#1D4ED8",
   "pricing": {
     "mode": "matrix",
     "matrix": { "3x5": 5200, "4x6": 6900, "6x5": 9800 },

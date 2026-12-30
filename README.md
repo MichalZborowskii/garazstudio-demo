@@ -67,7 +67,7 @@ Wzór pliku: `public/tenants/demo.json`. Ten sam zapis wklejasz w panelu WordPre
 
 ```json
 {
-  "accentColor": "#1B4B7A",
+  "accentColor": "#1D4ED8",
   "features": { "carport": true, "standingSeam": false },
   "pricing": {
     "mode": "matrix",

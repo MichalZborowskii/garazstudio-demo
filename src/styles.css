@@ -1,22 +1,27 @@
 :root {
-  --bg: #eef1f4;
+  --bg: #eef2f7;
   --surface: #ffffff;
   --ink: #111820;
   --muted: #4a5663;
-  --accent: #1b4b7a;
-  --accent-dark: #13375a;
-  --accent-soft: #e8f0f8;
-  --accent-line: #b5cbe0;
+  --accent: #1d4ed8;
+  --accent-dark: #1e3a8a;
+  --accent-soft: #eff6ff;
+  --accent-line: #bfdbfe;
   /* Tekst na kolorze akcentu. Przy jasnym kolorze producenta zmienia go `accent.ts`. */
   --on-accent: #ffffff;
   --line: #d3dae1;
   --line-strong: #7f8c99;
+  /* Zieleń tylko dla zysku, gwarancji i kolumny "z GarażStudio". */
+  --positive: #047857;
+  --positive-soft: #ecfdf5;
+  --positive-line: #a7f3d0;
+  --positive-on-dark: #34d399;
   --danger: #b42318;
-  --header-bg: #121a24;
+  --header-bg: #0f172a;
   --header-ink: #f8fafc;
-  --header-muted: #b6c2cf;
-  --header-line: #233040;
-  --accent-on-dark: #8cb9e3;
+  --header-muted: #cbd5e1;
+  --header-line: #1e293b;
+  --accent-on-dark: #93c5fd;
   --radius: 4px;
   --radius-card: 6px;
   --header: 64px;
@@ -152,7 +157,7 @@ a {
 .kicker {
   font-size: 0.8125rem;
   line-height: 1.4;
-  color: var(--muted);
+  color: var(--accent);
 }
 
 /* Bez `.section h2`, bo okna z formularzami leżą w środku sekcji i mają mniejszy tytuł. */
@@ -486,6 +491,10 @@ a {
 
 .metrics-grid li:first-child .metric-value {
   color: var(--accent);
+}
+
+.metrics-grid li:last-child .metric-value {
+  color: var(--positive);
 }
 
 .metrics-grid h3 {
@@ -1047,7 +1056,7 @@ a {
 .choice-item input:disabled + .choice-face {
   border-color: var(--line);
   background: var(--bg);
-  color: #66727f;
+  color: #5c6875;
 }
 
 /* Siedem dachów: 3 kafelki w pierwszym rzędzie i 4 w drugim, bez pustych pól. */
@@ -1267,7 +1276,7 @@ select {
 }
 
 input::placeholder {
-  color: #66727f;
+  color: #5c6875;
 }
 
 input[aria-invalid] {
@@ -1494,7 +1503,7 @@ input[aria-invalid] {
 }
 
 .text-button:disabled {
-  color: #66727f;
+  color: #5c6875;
   cursor: not-allowed;
 }
 
@@ -1679,7 +1688,7 @@ input[aria-invalid] {
 
 .viewport-tools button:disabled {
   background: none;
-  color: #66727f;
+  color: #5c6875;
   cursor: not-allowed;
 }
 
@@ -2075,13 +2084,16 @@ input[aria-invalid] {
 }
 
 .comparison :is(th, td):last-child {
-  padding-inline: 16px 0;
+  padding-inline: 20px;
+  border-bottom-color: var(--positive-line);
+  background: var(--positive-soft);
   color: var(--ink);
 }
 
 .comparison thead th:last-child {
-  border-top-color: var(--accent);
-  box-shadow: inset 0 2px 0 var(--accent);
+  border-top-color: var(--positive);
+  box-shadow: inset 0 2px 0 var(--positive);
+  color: var(--positive);
 }
 
 /* ---------- Przykłady ---------- */
@@ -2175,6 +2187,270 @@ input[aria-invalid] {
   color: var(--muted);
 }
 
+/* ---------- Kalkulator zwrotu ---------- */
+
+.roi-fields {
+  display: grid;
+  gap: 36px;
+  margin-block: 32px 24px;
+}
+
+.roi-fields .field-label {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.roi-fields .slider-head {
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.roi-fields .slider-head output {
+  font-size: 1.25rem;
+  word-spacing: -0.2em;
+  letter-spacing: -0.03em;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.roi-scale {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.roi-text .hint {
+  margin-top: auto;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.roi-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.roi-panel {
+  padding: 32px;
+}
+
+.roi-results > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--header-line);
+}
+
+.roi-results > div:first-child {
+  padding-top: 0;
+}
+
+.roi-results dt {
+  color: var(--header-muted);
+}
+
+.roi-results dd {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 1.25rem;
+  font-weight: 600;
+  word-spacing: -0.2em;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+.roi-results small {
+  font-family: 'Inter Variable', Inter, system-ui, sans-serif;
+  font-size: 0.875rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  word-spacing: 0;
+  color: var(--header-muted);
+}
+
+.roi-results .roi-profit {
+  display: block;
+  padding-block: 22px;
+}
+
+.roi-profit dd {
+  margin-top: 6px;
+  font-size: clamp(2.25rem, 4vw, 3.25rem);
+  letter-spacing: -0.05em;
+  line-height: 1.1;
+  color: var(--positive-on-dark);
+}
+
+.roi-summary {
+  margin-block: 20px 28px;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.roi-summary span {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.9375rem;
+  font-weight: 400;
+  color: var(--header-muted);
+}
+
+.roi-panel .button {
+  margin-top: auto;
+}
+
+.guarantees {
+  margin-top: 56px;
+  padding-top: 40px;
+  border-top: 1px solid var(--line);
+}
+
+.guarantees > h3,
+.expert h3 {
+  font-size: 1.625rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+.guarantees ul {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 32px;
+  margin-top: 24px;
+}
+
+.guarantees h4 {
+  margin-top: 14px;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.35;
+}
+
+.guarantees li p {
+  margin-top: 4px;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.check-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--positive-line);
+  border-radius: var(--radius);
+  background: var(--positive-soft);
+  color: var(--positive);
+}
+
+/* ---------- Opinie ---------- */
+
+.quotes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-auto-rows: 1fr;
+  gap: 24px;
+}
+
+.quote {
+  padding: 28px;
+  border-top: 3px solid var(--accent);
+}
+
+.quote[data-tone='positive'] {
+  border-top-color: var(--positive);
+}
+
+.quote[data-tone='navy'] {
+  border-top-color: var(--header-bg);
+}
+
+.quote blockquote {
+  margin: 0 0 24px;
+  font-size: 1.1875rem;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.quote figcaption {
+  margin-top: auto;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: 0.875rem;
+}
+
+.quote figcaption b {
+  display: block;
+  font-weight: 600;
+}
+
+.quote figcaption span {
+  color: var(--muted);
+}
+
+.expert {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: stretch;
+  gap: 48px;
+  margin-top: 56px;
+  padding-top: 48px;
+  border-top: 1px solid var(--line);
+}
+
+.expert h3 {
+  margin-top: 10px;
+  font-size: 2.125rem;
+}
+
+.expert-role {
+  margin-top: 6px;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.expert-bio {
+  margin-top: 18px;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.expert-points {
+  margin-bottom: 20px;
+}
+
+.expert-points li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.expert-points li:first-child {
+  padding-top: 0;
+}
+
+.expert-points .check-mark {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
 /* ---------- Cennik ---------- */
 
 .plans {
@@ -2189,13 +2465,38 @@ input[aria-invalid] {
   display: grid;
   grid-row: span 6;
   grid-template-rows: subgrid;
-  padding: 32px 28px 28px;
+  padding: 0 28px 28px;
 }
 
 /* Grubsza ramka zabiera 1 px z odstępu, więc treść wszystkich kart stoi równo. */
 .plan[data-featured] {
-  padding: 31px 27px 27px;
+  padding: 0 27px 27px;
   border: 2px solid var(--accent);
+}
+
+/* Barwna góra karty sięga krawędzi, a jej wiersze zostają wspólne dla wszystkich kart. */
+.plan-head {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  margin-inline: -28px;
+  padding: 32px 28px 20px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 5px 5px 0 0;
+  background: var(--bg);
+}
+
+.plan[data-featured] .plan-head {
+  margin-inline: -27px;
+  padding: 31px 27px 20px;
+  border-bottom-color: var(--header-bg);
+  border-radius: 4px 4px 0 0;
+  background: var(--header-bg);
+  color: var(--header-ink);
+}
+
+.plan[data-featured] .plan-audience {
+  color: var(--header-muted);
 }
 
 .plan-tag {
@@ -2203,6 +2504,7 @@ input[aria-invalid] {
   top: 0;
   right: 0;
   padding: 5px 10px;
+  border-radius: 0 4px 0 var(--radius);
   background: var(--accent);
   font-size: 0.6875rem;
   line-height: 1.3;
@@ -2223,9 +2525,8 @@ input[aria-invalid] {
 }
 
 .plan-setup {
-  margin-top: 16px;
-  padding-block: 12px;
-  border-block: 1px solid var(--line-strong);
+  padding-block: 14px;
+  border-bottom: 1px solid var(--line-strong);
   font-size: 0.875rem;
   font-weight: 600;
 }
@@ -2362,7 +2663,7 @@ input[aria-invalid] {
 }
 
 .modal::backdrop {
-  background: rgb(18 26 36 / 0.6);
+  background: rgb(15 23 42 / 0.6);
 }
 
 .modal-body {
@@ -2697,8 +2998,21 @@ code {
   }
 
   .hero,
-  .split {
+  .split,
+  .expert {
     gap: 28px;
+  }
+
+  .quotes {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: auto;
+    gap: 16px;
+  }
+
+  .guarantees,
+  .expert {
+    margin-top: 40px;
+    padding-top: 32px;
   }
 
   .section-head h2,
@@ -2707,7 +3021,8 @@ code {
   }
 
   .output,
-  .split {
+  .split,
+  .expert {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -2836,7 +3151,7 @@ code {
   .stage-grip {
     border: 1px dashed rgb(255 255 255 / 0.9);
     border-radius: var(--radius);
-    outline: 1px dashed rgb(18 26 36 / 0.5);
+    outline: 1px dashed rgb(15 23 42 / 0.5);
   }
 }
 
@@ -2880,6 +3195,21 @@ code {
 
   .cards {
     grid-auto-rows: auto;
+  }
+
+  .guarantees ul {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+
+  .guarantees li {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr);
+    column-gap: 14px;
+  }
+
+  .guarantees h4 {
+    margin-top: 0;
   }
 }
 
@@ -2926,9 +3256,19 @@ code {
   }
 
   .mail,
-  .plan,
   .project-card,
-  .steps-card {
+  .steps-card,
+  .roi-panel,
+  .quote {
+    padding: 20px;
+  }
+
+  .card.plan {
+    padding: 0 20px 20px;
+  }
+
+  .plan-head {
+    margin-inline: -20px;
     padding: 20px;
   }
 
@@ -2936,14 +3276,28 @@ code {
     padding-inline: 20px;
   }
 
-  .plan[data-featured] {
-    padding: 19px;
+  .card.plan[data-featured] {
+    padding: 0 19px 19px;
+  }
+
+  .plan[data-featured] .plan-head {
+    margin-inline: -19px;
+    padding: 20px 19px;
   }
 
   .plan-tag {
     position: static;
-    align-self: start;
+    justify-self: start;
     margin-bottom: 12px;
+    border-radius: var(--radius);
+  }
+
+  .roi-fields {
+    margin-block: 24px 20px;
+  }
+
+  .expert h3 {
+    font-size: 1.75rem;
   }
 
   .plan-price {
@@ -3143,9 +3497,15 @@ code {
     text-wrap: balance;
   }
 
+  .comparison tbody td:last-child {
+    margin-top: 4px;
+    padding: 10px 12px;
+    border-radius: var(--radius);
+  }
+
   .comparison tbody td:last-child::before {
     font-weight: 600;
-    color: var(--accent);
+    color: var(--positive);
   }
 }
 

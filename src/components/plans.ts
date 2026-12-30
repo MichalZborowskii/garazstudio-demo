@@ -1,7 +1,10 @@
 export type PlanId = 'start' | 'pro' | 'pro-ads';
 
+/** Abonament netto pakietu Start. Od niego liczy zwrot kalkulator na stronie. */
+export const START_MONTHLY_NET = 299;
+
 export const PLAN_OPTIONS: readonly { value: PlanId; label: string }[] = [
-  { value: 'start', label: 'Start - 299 zł netto/mies.' },
+  { value: 'start', label: `Start - ${START_MONTHLY_NET} zł netto/mies.` },
   { value: 'pro', label: 'Pro - 499 zł netto/mies.' },
   { value: 'pro-ads', label: 'Konfigurator + Klienci z Ads' },
 ];

@@ -207,7 +207,7 @@ function garazstudio_render_settings(): void
                     <th scope="row"><label for="garazstudio-tenant_json">Cennik i opcje (JSON)</label></th>
                     <td>
                         <textarea id="garazstudio-tenant_json" class="large-text code" rows="16" spellcheck="false" name="<?php echo esc_attr(GARAZSTUDIO_OPTION); ?>[tenant_json]"><?php echo esc_textarea(is_string($draft) ? $draft : $settings['tenant_json']); ?></textarea>
-                        <p class="description">Przykład: <code>{ "accentColor": "#1B4B7A", "pricing": { "mode": "matrix", "matrix": { "3x5": 5200, "6x5": 9800 } } }</code></p>
+                        <p class="description">Przykład: <code>{ "accentColor": "#1D4ED8", "pricing": { "mode": "matrix", "matrix": { "3x5": 5200, "6x5": 9800 } } }</code></p>
                     </td>
                 </tr>
             </table>
@@ -467,7 +467,7 @@ function garazstudio_mail_html(array $lead, array $specification, array $price, 
     $html .= garazstudio_table('Garaż', $specification);
     $html .= garazstudio_table('Cena brutto', $price);
     if ($url !== '') {
-        $html .= '<p style="margin:24px 0"><a href="' . esc_url($url) . '" style="display:inline-block;padding:12px 18px;background:#1B4B7A;color:#FFFFFF;text-decoration:none">Otwórz ten garaż w 3D</a></p>';
+        $html .= '<p style="margin:24px 0"><a href="' . esc_url($url) . '" style="display:inline-block;padding:12px 18px;background:#1D4ED8;color:#FFFFFF;text-decoration:none">Otwórz ten garaż w 3D</a></p>';
     }
     if ($images) {
         $html .= '<p style="font-size:14px">W załączniku: ' . esc_html(implode(', ', array_keys($images))) . '.</p>';

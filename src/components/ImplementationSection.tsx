@@ -1,19 +1,15 @@
 const POINTS = [
   {
-    title: 'Działa na każdej stronie',
-    text: 'WordPress, sklep internetowy albo zwykła strona firmowa. Nie musisz zamawiać nowej.',
-  },
-  {
     title: 'Twój wygląd, logo i cennik',
-    text: 'Konfigurator ma Twoje kolory i Twoje stawki. Klient cały czas jest na Twojej stronie.',
+    text: 'Klient widzi Twoje kolory i stawki. Cały czas jest na Twojej stronie.',
   },
   {
     title: 'Ty decydujesz, czy pokazywać ceny',
-    text: 'Dokładna cena, widełki albo samo zapytanie bez kwoty. Możesz to zmienić w każdej chwili.',
+    text: 'Dokładna cena, widełki albo samo zapytanie bez kwoty.',
   },
   {
     title: 'Wiesz, które reklamy dają zapytania',
-    text: 'W pakiecie Pro łączymy konfigurator z reklamami Google i Meta. Widzisz, skąd przyszło zapytanie i na jaki garaż.',
+    text: 'W pakiecie Pro widzisz, która reklama Google lub Meta przyniosła zapytanie i na jaki garaż.',
   },
   {
     title: 'Nie spowalnia strony głównej',
