@@ -1618,6 +1618,36 @@ input[aria-invalid] {
   text-align: center;
 }
 
+.viewport-status {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  padding: 24px;
+  background: #e3e9ed;
+  text-align: center;
+}
+
+/* Spokojny zarys garażu w miejscu podglądu. Ma ten sam rozmiar co podgląd, więc strona nie skacze. */
+.viewport-status svg {
+  width: 56px;
+  height: 56px;
+  color: var(--line-strong);
+}
+
+.viewport-status p {
+  color: var(--muted);
+}
+
+/* Krótki komunikat nad rzutem 2D, który zastępuje model. */
+.viewport-plan .notice {
+  max-width: 900px;
+  margin: 0 auto 12px;
+}
+
 .viewport-top {
   position: absolute;
   inset: 16px 16px auto;
@@ -1919,7 +1949,9 @@ input[aria-invalid] {
   place-items: center;
 }
 
-.photo input {
+/* Pole pliku leży na całym przycisku, więc działa też klawiatura i czytnik ekranu. */
+.photo input,
+.photo-change input {
   position: absolute;
   inset: 0;
   opacity: 0;
@@ -1927,10 +1959,39 @@ input[aria-invalid] {
 }
 
 .photo[aria-pressed='true'],
-.photo[data-active],
 .photo:focus-within:has(input) {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent);
+}
+
+.photo-change {
+  position: relative;
+  margin-top: 8px;
+}
+
+.photo-change:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.stage-status {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  padding: 10px 16px;
+  border-radius: var(--radius);
+  background: var(--header-bg);
+  font-size: 0.875rem;
+  color: var(--header-ink);
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+}
+
+.save-preview {
+  width: auto;
+  max-height: 70dvh;
+  margin-inline: auto;
+  -webkit-touch-callout: default;
 }
 
 .light-group {
@@ -2272,6 +2333,20 @@ input[aria-invalid] {
   color: var(--header-muted);
 }
 
+.roi-results dd .roi-setup {
+  display: block;
+  margin-top: 4px;
+}
+
+.roi-results > div:last-child dt {
+  flex: none;
+}
+
+.roi-results > div:last-child dd {
+  flex: 0 1 auto;
+  text-align: right;
+}
+
 .roi-results .roi-profit {
   display: block;
   padding-block: 22px;
@@ -2292,14 +2367,6 @@ input[aria-invalid] {
   line-height: 1.4;
 }
 
-.roi-summary span {
-  display: block;
-  margin-top: 4px;
-  font-size: 0.9375rem;
-  font-weight: 400;
-  color: var(--header-muted);
-}
-
 .roi-panel .button {
   margin-top: auto;
 }
@@ -2310,8 +2377,7 @@ input[aria-invalid] {
   border-top: 1px solid var(--line);
 }
 
-.guarantees > h3,
-.expert h3 {
+.guarantees > h3 {
   font-size: 1.625rem;
   font-weight: 600;
   letter-spacing: -0.03em;
@@ -2396,59 +2462,6 @@ input[aria-invalid] {
 
 .quote figcaption span {
   color: var(--muted);
-}
-
-.expert {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  align-items: stretch;
-  gap: 48px;
-  margin-top: 56px;
-  padding-top: 48px;
-  border-top: 1px solid var(--line);
-}
-
-.expert h3 {
-  margin-top: 10px;
-  font-size: 2.125rem;
-}
-
-.expert-role {
-  margin-top: 6px;
-  font-size: 1.0625rem;
-  font-weight: 600;
-}
-
-.expert-bio {
-  margin-top: 18px;
-  font-size: 1.0625rem;
-  line-height: 1.6;
-  color: var(--muted);
-  text-wrap: pretty;
-}
-
-.expert-points {
-  margin-bottom: 20px;
-}
-
-.expert-points li {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--line);
-  font-weight: 600;
-  line-height: 1.35;
-}
-
-.expert-points li:first-child {
-  padding-top: 0;
-}
-
-.expert-points .check-mark {
-  border-color: var(--accent-line);
-  background: var(--accent-soft);
-  color: var(--accent);
 }
 
 /* ---------- Cennik ---------- */
@@ -2841,6 +2854,28 @@ code {
   font-family: var(--mono);
 }
 
+/* ---------- Błąd strony ---------- */
+
+.crash {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 16px;
+  min-height: 100dvh;
+  padding: 24px;
+  text-align: center;
+}
+
+.crash h1 {
+  font-size: 1.75rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+.crash p {
+  color: var(--muted);
+}
+
 /* ---------- Mniejsze ekrany ---------- */
 
 @media (max-width: 1100px) {
@@ -2998,8 +3033,7 @@ code {
   }
 
   .hero,
-  .split,
-  .expert {
+  .split {
     gap: 28px;
   }
 
@@ -3009,8 +3043,7 @@ code {
     gap: 16px;
   }
 
-  .guarantees,
-  .expert {
+  .guarantees {
     margin-top: 40px;
     padding-top: 32px;
   }
@@ -3021,8 +3054,7 @@ code {
   }
 
   .output,
-  .split,
-  .expert {
+  .split {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -3294,10 +3326,6 @@ code {
 
   .roi-fields {
     margin-block: 24px 20px;
-  }
-
-  .expert h3 {
-    font-size: 1.75rem;
   }
 
   .plan-price {
@@ -3583,6 +3611,15 @@ code {
 }
 
 @media (max-width: 374px) {
+  .header .brand {
+    gap: 6px;
+    font-size: 0.9375rem;
+  }
+
+  .header .header-cta {
+    padding-inline: 10px;
+  }
+
   .viewport-top .choice-face {
     padding: 4px 3px;
     font-size: 0.625rem;

@@ -570,6 +570,14 @@ describe('shareLink', () => {
     expect(url.hash).toBe('');
     expect(decodeConfigFromQuery(url.search)).toEqual(normalize(basic()));
   });
+
+  it('link z ruchu z reklam to czysta ścieżka i sam parametr cfg', () => {
+    const ads = 'fbclid=a&gclid=b&gad_source=1&utm_source=fb&utm_campaign=x&ttclid=c&igshid=d&_ga=e&srsltid=f&nieznany=1';
+    const url = new URL(buildShareUrl(basic(), `https://example.com/garazstudio-demo/?${ads}#demo`));
+    expect(`${url.origin}${url.pathname}`).toBe('https://example.com/garazstudio-demo/');
+    expect([...url.searchParams.keys()]).toEqual(['cfg']);
+    expect(url.hash).toBe('');
+  });
 });
 
 describe('visualKey', () => {
@@ -679,6 +687,13 @@ describe('widoki', () => {
     expect(toLeadPrice(price, 'hidden')).toMatchObject({ range_low: null, range_high: null, total_gross: null });
     const lead = { contact: { email: 'a@b.pl', phone: '600100200', name: 'A' } } as unknown as LeadPayload;
     expect(await buildEnhancedConversion(lead, null)).not.toHaveProperty('value');
+  });
+
+  it('zapytanie z trybu demo nigdy nie udaje konwersji generate_lead', async () => {
+    const leadIn = (mode: LeadPayload['mode']): LeadPayload =>
+      ({ lead_id: 'GS-1', mode, contact: { email: 'a@b.pl', phone: '+48600100200' } }) as unknown as LeadPayload;
+    expect((await buildEnhancedConversion(leadIn('demo'), 1000)).event).toBe('demo_lead_preview');
+    expect((await buildEnhancedConversion(leadIn('live'), 1000)).event).toBe('generate_lead');
   });
 
   it('dokładna cena i widełki pokazują właściwe kwoty', () => {

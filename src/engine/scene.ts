@@ -12,6 +12,35 @@ export interface SceneKit {
   dispose(): void;
 }
 
+/** Część telefonów nigdy nie oddaje utraconego kontekstu. Po tym czasie budujemy scenę na nowym canvasie. */
+const RESTORE_TIMEOUT = 5000;
+
+/**
+ * Pilnuje utraty karty graficznej, np. po powrocie do przeglądarki na telefonie. W `onRestored` zbuduj scenę od nowa:
+ * samo `render()` nie odtwarza mapy otoczenia i garaż robi się czarny.
+ */
+export function watchContext(canvas: HTMLCanvasElement, onLost: () => void, onRestored: () => void): () => void {
+  let timer = 0;
+  const waitForRestore = (): void => {
+    // Strona w tle nie dostanie karty graficznej, więc próbujemy dopiero po powrocie.
+    timer = window.setTimeout(() => (document.hidden ? waitForRestore() : onRestored()), RESTORE_TIMEOUT);
+  };
+  const handleLost = (event: Event): void => {
+    // Bez tego przeglądarka nie odda kontekstu.
+    event.preventDefault();
+    window.clearTimeout(timer);
+    waitForRestore();
+    onLost();
+  };
+  canvas.addEventListener('webglcontextlost', handleLost);
+  canvas.addEventListener('webglcontextrestored', onRestored);
+  return () => {
+    window.clearTimeout(timer);
+    canvas.removeEventListener('webglcontextlost', handleLost);
+    canvas.removeEventListener('webglcontextrestored', onRestored);
+  };
+}
+
 export const SKY_COLOR = '#E3E9ED';
 
 /** Rzuca wyjątek, gdy przeglądarka nie obsługuje WebGL. */

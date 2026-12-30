@@ -7,7 +7,7 @@ const METRICS = [
   {
     value: '5-7 dni',
     label: 'wdrożenie na Twojej stronie',
-    text: 'Konfigurację, podpięcie i test zapytania robimy za Ciebie.',
+    text: 'W 5-7 dni roboczych robimy za Ciebie konfigurację, podpięcie i test zapytania.',
   },
   {
     value: '100% danych',

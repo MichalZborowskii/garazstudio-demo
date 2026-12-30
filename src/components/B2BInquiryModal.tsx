@@ -35,7 +35,7 @@ function InquirySummary({ inquiry, onEdit }: { inquiry: B2BInquiry; onEdit: () =
       await navigator.clipboard.writeText(text);
       setCopyStatus('copied');
     } catch {
-      // Bez dostępu do schowka zaznaczamy treść, żeby wystarczył skrót klawiszowy.
+      // Bez dostępu do schowka zaznaczamy treść, żeby wystarczyło ją skopiować.
       if (textRef.current) window.getSelection()?.selectAllChildren(textRef.current);
       setCopyStatus('failed');
     }
@@ -57,7 +57,7 @@ function InquirySummary({ inquiry, onEdit }: { inquiry: B2BInquiry; onEdit: () =
         <button type="button" className="button" onClick={() => void copy()}>
           <CopyIcon />
           <span aria-live="polite">
-            {{ idle: 'Kopiuj treść zapytania', copied: 'Skopiowano treść', failed: 'Zaznaczono, użyj Ctrl+C' }[copyStatus]}
+            {{ idle: 'Kopiuj treść zapytania', copied: 'Skopiowano treść', failed: 'Zaznaczono tekst - skopiuj go' }[copyStatus]}
           </span>
         </button>
       </div>
@@ -76,8 +76,12 @@ export function B2BInquiryModal({ initialPlan, onClose }: B2BInquiryModalProps) 
   const [stage, setStage] = useState<'form' | 'summary' | 'sent'>('form');
   const [isSending, setIsSending] = useState(false);
   const [sendError, setSendError] = useState('');
+  /** Pułapka na boty. Człowiek nie widzi tego pola. */
+  const [companyWebsiteTrap, setCompanyWebsiteTrap] = useState('');
   const formRef = useRef<HTMLFormElement>(null);
   const consentId = useId();
+  /** Okno otwarte z karty z reklamami. Zmiana pakietu w środku nie podmienia już tytułu. */
+  const isAds = initialPlan === 'pro-ads';
 
   const clearError = (field: FieldName): void => {
     setErrors(({ [field]: _removed, ...rest }) => rest);
@@ -102,6 +106,11 @@ export function B2BInquiryModal({ initialPlan, onClose }: B2BInquiryModalProps) 
   };
 
   const send = async (): Promise<void> => {
+    if (companyWebsiteTrap) {
+      // Pole mogło wypełnić też autouzupełnianie, więc człowiek dostaje drugą drogę zamiast fałszywego sukcesu.
+      setSendError('Nie udało się wysłać zapytania automatycznie. Wyślij je ze swojej poczty.');
+      return;
+    }
     setIsSending(true);
     setSendError('');
     try {
@@ -157,10 +166,12 @@ export function B2BInquiryModal({ initialPlan, onClose }: B2BInquiryModalProps) 
   }
 
   return (
-    <Modal title="Pokaż na moim cenniku" onClose={onClose} closeOnBackdrop={false} className="modal-inquiry">
+    <Modal title={isAds ? 'Umów rozmowę o Ads' : 'Pokaż na moim cenniku'} onClose={onClose} closeOnBackdrop={false} className="modal-inquiry">
       <form ref={formRef} className="stack" noValidate onSubmit={submit}>
         <p className="modal-lead-text">
-          Zostaw numer telefonu i adres strony. Oddzwonimy i pokażemy, jak konfigurator zadziała z Twoją ofertą.
+          {isAds
+            ? 'Zostaw numer telefonu i adres strony. Oddzwonimy i omówimy konfigurator razem z reklamami Google i Meta.'
+            : 'Zostaw numer telefonu i adres strony. Oddzwonimy i pokażemy, jak konfigurator zadziała z Twoją ofertą.'}
         </p>
         <Choice legend="Pakiet" columns={1} value={plan} options={PLAN_OPTIONS} onChange={setPlan} />
         <TextField
@@ -198,6 +209,19 @@ export function B2BInquiryModal({ initialPlan, onClose }: B2BInquiryModalProps) 
               </p>
             )}
           </div>
+        </div>
+        <div className="trap" aria-hidden="true">
+          <label>
+            Nie wypełniaj tego pola
+            <input
+              type="text"
+              name="companyWebsiteTrap"
+              tabIndex={-1}
+              autoComplete="off"
+              value={companyWebsiteTrap}
+              onChange={(event) => setCompanyWebsiteTrap(event.currentTarget.value)}
+            />
+          </label>
         </div>
         {sendError && (
           <p className="send-error" role="alert">

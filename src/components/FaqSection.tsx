@@ -5,7 +5,7 @@ const QUESTIONS = [
   {
     question: 'Czy muszę sam coś instalować i ile to trwa?',
     answer:
-      'Nie. Wysyłasz cennik, logo i dostęp do strony albo kontakt do osoby, która się nią zajmuje. W 5-7 dni roboczych wprowadzamy stawki, podpinamy konfigurator i sprawdzamy testowe zapytanie.',
+      'Nie. Wysyłasz cennik i dostęp do strony albo kontakt do osoby, która się nią zajmuje. W 5-7 dni roboczych wprowadzamy stawki, podpinamy konfigurator i sprawdzamy testowe zapytanie.',
   },
   {
     question: 'Co dokładnie dostaję w zapytaniu i gdzie ono trafia?',

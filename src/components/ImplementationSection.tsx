@@ -1,11 +1,11 @@
 const POINTS = [
   {
-    title: 'Twój wygląd, logo i cennik',
-    text: 'Klient widzi Twoje kolory i stawki. Cały czas jest na Twojej stronie.',
+    title: 'Twoja oferta na Twojej stronie',
+    text: 'Twój cennik i tryb pokazywania cen. W pakiecie Pro także własne logo i kolory firmy.',
   },
   {
     title: 'Ty decydujesz, czy pokazywać ceny',
-    text: 'Dokładna cena, widełki albo samo zapytanie bez kwoty.',
+    text: 'Dokładna cena albo widełki. W pakiecie Pro także samo zapytanie bez kwoty.',
   },
   {
     title: 'Wiesz, które reklamy dają zapytania',
@@ -19,12 +19,12 @@ const POINTS = [
 
 const STEPS = [
   {
-    title: 'Wysyłasz cennik, logo i adres strony',
+    title: 'Wysyłasz cennik i adres strony',
     text: 'W takiej formie, jaką masz: Excel, PDF lub zwykła rozpiska.',
   },
   {
-    title: 'Ustawiamy stawki i wygląd pod Twoją firmę',
-    text: 'Dopasowujemy kolory, opcje i sposób pokazywania cen.',
+    title: 'Ustawiamy stawki i opcje pod Twoją firmę',
+    text: 'Wprowadzamy cennik i sposób pokazywania cen, a w pakiecie Pro także logo i kolory.',
   },
   {
     title: 'Podpinamy konfigurator i robimy test',
@@ -116,7 +116,7 @@ export function ImplementationSection({ onOrder }: ImplementationSectionProps) {
             </ul>
           </div>
           <div className="dark steps-card">
-            <h3>Wdrożenie w 3 krokach (5-7 dni)</h3>
+            <h3>Wdrożenie w 3 krokach (5-7 dni roboczych)</h3>
             <ol className="steps">
               {STEPS.map(({ title, text }, index) => (
                 <li key={title}>

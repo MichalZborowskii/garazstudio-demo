@@ -43,7 +43,8 @@ async function sha256(value: string): Promise<string | null> {
 }
 
 export interface EnhancedConversionPayload {
-  event: 'generate_lead';
+  /** Zapytanie testowe z trybu demo ma własną nazwę, żeby nie uczyło kampanii na sztucznych konwersjach. */
+  event: 'generate_lead' | 'demo_lead_preview';
   transaction_id: string;
   /** Brak wartości, gdy producent ukrywa ceny. Warstwę danych widzi każdy odwiedzający. */
   value?: number;
@@ -61,7 +62,7 @@ export async function buildEnhancedConversion(
     sha256(lead.contact.phone),
   ]);
   return {
-    event: 'generate_lead',
+    event: lead.mode === 'demo' ? 'demo_lead_preview' : 'generate_lead',
     transaction_id: lead.lead_id,
     ...(leadValue === null ? {} : { value: leadValue, currency: 'PLN' as const }),
     user_data: { sha256_email_address: email, sha256_phone_number: phone },

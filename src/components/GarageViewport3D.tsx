@@ -8,7 +8,7 @@ import type { GarageModel } from '../engine/buildGarageMesh';
 import { buildDimensions } from '../engine/dimensions';
 import type { DimensionOverlay } from '../engine/dimensions';
 import { getFootprint, peakHeight, visualKey } from '../engine/geometry';
-import { createSceneKit } from '../engine/scene';
+import { createSceneKit, watchContext } from '../engine/scene';
 import type { GarageConfig, GroundStyle } from '../engine/types';
 import type { TenantFeatures } from '../engine/tenantConfig';
 import { FloorPlan2D } from './FloorPlan2D';
@@ -143,6 +143,10 @@ class ViewportController {
     this.resize();
   }
 
+  get canvas(): HTMLCanvasElement {
+    return this.kit.renderer.domElement;
+  }
+
   dispose(): void {
     cancelAnimationFrame(this.frame);
     this.resizeObserver.disconnect();
@@ -250,9 +254,11 @@ class ViewportController {
     this.invalidate(100);
   }
 
+  /** Pusty tekst, gdy karta graficzna jest niedostępna. Inaczej zapytanie dostałoby pusty obraz. */
   captureSnapshot(): string {
-    this.flushConfig();
     const { renderer, scene } = this.kit;
+    if (renderer.getContext().isContextLost()) return '';
+    this.flushConfig();
     const { target, radius } = this.framing();
     const aspect = SNAPSHOT_SIZE.width / SNAPSHOT_SIZE.height;
     const camera = new THREE.PerspectiveCamera(FOV, aspect, 0.1, 150);
@@ -406,8 +412,12 @@ export function GarageViewport3D({
 }: GarageViewport3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const controllerRef = useRef<ViewportController | null>(null);
-  const initialConfig = useRef(config);
+  const latestConfig = useRef(config);
+  latestConfig.current = config;
   const [isUnsupported, setIsUnsupported] = useState(false);
+  const [isContextLost, setIsContextLost] = useState(false);
+  /** Zmiana wartości buduje scenę od nowa, np. po odzyskaniu karty graficznej. */
+  const [sceneKey, setSceneKey] = useState(0);
   const [view, setView] = useState<ViewPreset | null>('front');
   const [isGateOpen, setIsGateOpen] = useState(false);
   const [isRoofHidden, setIsRoofHidden] = useState(false);
@@ -423,29 +433,38 @@ export function GarageViewport3D({
     if (!container) return;
     let controller: ViewportController;
     try {
-      controller = new ViewportController(container, initialConfig.current);
+      controller = new ViewportController(container, latestConfig.current);
     } catch (error) {
       console.error('Nie udało się uruchomić WebGL.', error);
       setIsUnsupported(true);
       return;
     }
     controllerRef.current = controller;
+    setIsContextLost(false);
+    setView('front');
+    const unwatch = watchContext(
+      controller.canvas,
+      () => setIsContextLost(true),
+      () => setSceneKey((key) => key + 1),
+    );
     const clearView = (): void => setView(null);
     container.addEventListener('pointerdown', clearView);
     return () => {
       container.removeEventListener('pointerdown', clearView);
+      unwatch();
       controller.dispose();
       controllerRef.current = null;
     };
-  }, []);
+  }, [sceneKey]);
 
   // Rzut 2D zasłania scenę, więc na ten czas wstrzymujemy przebudowę i klatki.
-  useEffect(() => controllerRef.current?.setActive(isActive && !isPlan), [isActive, isPlan]);
-  useEffect(() => controllerRef.current?.setConfig(config), [config]);
-  useEffect(() => controllerRef.current?.setGateOpen(isGateOpen), [isGateOpen]);
-  useEffect(() => controllerRef.current?.setRoofVisible(!isRoofHidden), [isRoofHidden]);
-  useEffect(() => controllerRef.current?.setCarVisible(showCar), [showCar]);
-  useEffect(() => controllerRef.current?.setDimensionsVisible(showDimensions), [showDimensions]);
+  // `sceneKey` przenosi stan narzędzi na scenę zbudowaną od nowa.
+  useEffect(() => controllerRef.current?.setActive(isActive && !isPlan), [isActive, isPlan, sceneKey]);
+  useEffect(() => controllerRef.current?.setConfig(config), [config, sceneKey]);
+  useEffect(() => controllerRef.current?.setGateOpen(isGateOpen), [isGateOpen, sceneKey]);
+  useEffect(() => controllerRef.current?.setRoofVisible(!isRoofHidden), [isRoofHidden, sceneKey]);
+  useEffect(() => controllerRef.current?.setCarVisible(showCar), [showCar, sceneKey]);
+  useEffect(() => controllerRef.current?.setDimensionsVisible(showDimensions), [showDimensions, sceneKey]);
   useEffect(() => {
     controllerRef.current?.flyTo('front');
     setView('front');
@@ -474,6 +493,9 @@ export function GarageViewport3D({
     captureSnapshot: () => controllerRef.current?.captureSnapshot() ?? '',
   }), []);
 
+  /** Bez WebGL rzut 2D zastępuje model na stałe, a narzędzia 3D znikają. */
+  const isPlanShown = isPlan || (isUnsupported && features.floorPlan2d);
+
   const tools = [
     {
       id: 'gate',
@@ -488,20 +510,29 @@ export function GarageViewport3D({
   ];
 
   return (
-    <section className={isPlan ? 'viewport is-plan' : 'viewport'} aria-label="Podgląd garażu">
+    <section className={isPlanShown ? 'viewport is-plan' : 'viewport'} aria-label="Podgląd garażu">
       <div className="viewport-canvas" ref={containerRef} />
-      {isUnsupported && (
+      {isContextLost && !isPlanShown && (
+        <div className="viewport-status" role="status">
+          <GateIcon />
+          <p>Wznawiamy podgląd 3D...</p>
+        </div>
+      )}
+      {isUnsupported && !isPlanShown && (
         <p className="viewport-fallback">
           Ta przeglądarka nie obsługuje grafiki 3D. Włącz WebGL albo otwórz stronę w innej przeglądarce. Cena i
           formularz działają bez podglądu.
         </p>
       )}
-      {isPlan && (
+      {isPlanShown && (
         <div className="viewport-plan" tabIndex={0} role="region" aria-label="Rzut 2D garażu">
+          {isUnsupported && (
+            <p className="notice">Ta przeglądarka nie obsługuje grafiki 3D, więc pokazujemy rzut 2D z wymiarami.</p>
+          )}
           <FloorPlan2D config={config} />
         </div>
       )}
-      <div className="viewport-top" hidden={isPlan}>
+      <div className="viewport-top" hidden={isPlan || isUnsupported}>
         <Choice
           legend="Widok kamery"
           hideLegend
@@ -518,9 +549,10 @@ export function GarageViewport3D({
         className="viewport-tools"
         role="group"
         aria-label="Narzędzia podglądu"
+        hidden={isUnsupported && !features.shareLink}
         data-more={(isMoreOpen && !isPlan) || undefined}
       >
-        {tools.map((tool) => (
+        {!isUnsupported && tools.map((tool) => (
           <button
             key={tool.id}
             type="button"
@@ -536,7 +568,7 @@ export function GarageViewport3D({
             <span>{tool.label}</span>
           </button>
         ))}
-        {features.floorPlan2d && (
+        {features.floorPlan2d && !isUnsupported && (
           <button
             type="button"
             aria-pressed={isPlan}
@@ -557,16 +589,18 @@ export function GarageViewport3D({
             </span>
           </button>
         )}
-        <button
-          type="button"
-          className="tool-more"
-          aria-expanded={isMoreOpen && !isPlan}
-          disabled={isPlan}
-          onClick={() => setIsMoreOpen(!isMoreOpen)}
-        >
-          <MoreIcon />
-          <span>{isMoreOpen && !isPlan ? 'Mniej' : 'Więcej'}</span>
-        </button>
+        {!isUnsupported && (
+          <button
+            type="button"
+            className="tool-more"
+            aria-expanded={isMoreOpen && !isPlan}
+            disabled={isPlan}
+            onClick={() => setIsMoreOpen(!isMoreOpen)}
+          >
+            <MoreIcon />
+            <span>{isMoreOpen && !isPlan ? 'Mniej' : 'Więcej'}</span>
+          </button>
+        )}
       </div>
     </section>
   );

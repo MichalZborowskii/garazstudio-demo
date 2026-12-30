@@ -1,16 +1,17 @@
-import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { Ref } from 'react';
 import { pushDataLayer } from '../engine/analytics';
 import { calculatePrice, toLeadPrice } from '../engine/pricing';
 import { validateAndNormalizeConfig } from '../engine/rules';
-import { buildShareUrl, decodeConfigFromQuery } from '../engine/shareLink';
+import { SHARE_PARAM, buildShareUrl, decodeConfigFromQuery } from '../engine/shareLink';
 import { applyTenantFeatures } from '../engine/tenantConfig';
 import type { TenantConfig } from '../engine/tenantConfig';
 import { DEFAULT_CONFIG } from '../engine/types';
 import type { GarageConfig, LeadPayload, SamplePreset } from '../engine/types';
 import { accentStyle } from './accent';
 import { ConfigPanel } from './ConfigPanel';
-import { GarageViewport3D } from './GarageViewport3D';
+import { ErrorBoundary } from './ErrorBoundary';
+import { FloorPlan2D } from './FloorPlan2D';
 import type { ViewportHandle } from './GarageViewport3D';
 import { LeadFunnelModal } from './LeadFunnelModal';
 import type { LeadIntent } from './LeadFunnelModal';
@@ -18,8 +19,21 @@ import { LeadOutputPreview } from './LeadOutputPreview';
 import { ModeSwitch } from './ModeSwitch';
 import type { Mode } from './ModeSwitch';
 import type { Snapshot } from './snapshot';
-import { YardVisualizer } from './YardVisualizer';
+import { ViewportLoading } from './ViewportLoading';
 import type { YardHandle } from './YardVisualizer';
+
+/** Na słabym łączu pierwsze pobranie bywa zerwane, więc ponawiamy je raz, zanim pokażemy rzut 2D. */
+const withRetry = <T,>(load: () => Promise<T>): Promise<T> =>
+  load().catch(() => new Promise<void>((resolve) => window.setTimeout(resolve, 1500)).then(load));
+
+const loadViewport = () => import('./GarageViewport3D');
+const loadYard = () => import('./YardVisualizer');
+/** Three.js pobieramy dopiero przy konfiguratorze. Zwykły import wciągnąłby go do startu strony. */
+const GarageViewport3D = lazy(() => withRetry(loadViewport).then((module) => ({ default: module.GarageViewport3D })));
+const YardVisualizer = lazy(() => withRetry(loadYard).then((module) => ({ default: module.YardVisualizer })));
+
+/** Tyle przed wejściem konfiguratora na ekran zaczynamy pobierać silnik 3D. */
+const LOAD_MARGIN = '600px 0px';
 
 export interface ConfiguratorHandle {
   /** Wczytuje gotowy układ i przewija stronę do konfiguratora. */
@@ -55,6 +69,10 @@ export function ConfiguratorApp({
   );
   const [{ config, issues }, setResult] = useState(() => normalize(sharedConfig ?? DEFAULT_CONFIG));
   const [mode, setMode] = useState<Mode>('configurator');
+  /** Link do projektu prowadzi prosto do modelu, więc nie czeka na przewinięcie strony. */
+  const [is3DRequested, setIs3DRequested] = useState(
+    () => new URLSearchParams(window.location.search).has(SHARE_PARAM) || !('IntersectionObserver' in window),
+  );
   const [viewKey, setViewKey] = useState(0);
   const [presetId, setPresetId] = useState<SamplePreset['id']>('yard-1');
   const [isYardMounted, setIsYardMounted] = useState(false);
@@ -100,9 +118,26 @@ export function ConfiguratorApp({
 
   const changeMode = useCallback((next: Mode): void => {
     setMode(next);
+    setIs3DRequested(true);
     if (next === 'yard') setIsYardMounted(true);
     pushDataLayer('tab_view', { tab: next });
   }, []);
+
+  useEffect(() => {
+    const tool = toolRef.current;
+    if (is3DRequested || !tool) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => entry?.isIntersecting && setIs3DRequested(true),
+      { rootMargin: LOAD_MARGIN },
+    );
+    observer.observe(tool.closest('#demo') ?? tool);
+    return () => observer.disconnect();
+  }, [is3DRequested]);
+
+  // Przymiarka to mały plik obok silnika 3D. Pobrana z góry otwiera się bez czekania. Błąd obsłuży `lazy`.
+  useEffect(() => {
+    if (is3DRequested && features.yardMatch) void loadViewport().then(loadYard).catch(() => undefined);
+  }, [is3DRequested, features.yardMatch]);
 
   /** Przewija po renderze, gdy ramy zakładek mają już docelową wysokość. */
   const scrollToTool = (): void => {
@@ -148,21 +183,39 @@ export function ConfiguratorApp({
     scrollToTool();
   };
 
+  /** Gdy silnik 3D się nie pobierze albo zawiedzie, cena i formularz działają dalej obok rzutu 2D. */
+  const planFallback = (
+    <section className="viewport is-plan" aria-label="Rzut 2D garażu">
+      <div className="viewport-plan" tabIndex={0} role="region" aria-label="Rzut 2D garażu">
+        <p className="notice">Nie udało się uruchomić podglądu 3D. Odśwież stronę, żeby spróbować ponownie.</p>
+        {features.floorPlan2d && <FloorPlan2D config={config} />}
+      </div>
+    </section>
+  );
+
   return (
     <div style={accentStyle(tenant)}>
       <div ref={toolRef}>
         <ModeSwitch mode={mode} hasYard={features.yardMatch} hasOutput={showLeadPreview} onChange={changeMode} />
         <div className="frame">
           <div className="workspace" hidden={mode !== 'configurator'}>
-            <GarageViewport3D
-              ref={viewportRef}
-              isActive={mode === 'configurator'}
-              config={config}
-              viewKey={viewKey}
-              features={features}
-              getShareUrl={getProjectUrl}
-              onGroundChange={(groundStyle) => changeConfig({ groundStyle })}
-            />
+            <ErrorBoundary fallback={planFallback}>
+              <Suspense fallback={<ViewportLoading />}>
+                {is3DRequested ? (
+                  <GarageViewport3D
+                    ref={viewportRef}
+                    isActive={mode === 'configurator'}
+                    config={config}
+                    viewKey={viewKey}
+                    features={features}
+                    getShareUrl={getProjectUrl}
+                    onGroundChange={(groundStyle) => changeConfig({ groundStyle })}
+                  />
+                ) : (
+                  <ViewportLoading />
+                )}
+              </Suspense>
+            </ErrorBoundary>
             <ConfigPanel
               config={config}
               issues={issues}
@@ -176,18 +229,28 @@ export function ConfiguratorApp({
           </div>
           {isYardMounted && (
             <div hidden={mode !== 'yard'}>
-              <YardVisualizer
-                ref={yardRef}
-                isActive={mode === 'yard'}
-                config={config}
-                price={price}
-                priceMode={priceMode}
-                presetId={presetId}
-                assetsBase={assetsBase}
-                onOwnPhoto={() => setHasYardPhoto(true)}
-                onEdit={() => switchFromPanel('configurator')}
-                onRequestQuote={() => openFunnel('yard')}
-              />
+              <ErrorBoundary fallback={<div className="workspace">{planFallback}</div>}>
+                <Suspense
+                  fallback={
+                    <div className="workspace">
+                      <ViewportLoading />
+                    </div>
+                  }
+                >
+                  <YardVisualizer
+                    ref={yardRef}
+                    isActive={mode === 'yard'}
+                    config={config}
+                    price={price}
+                    priceMode={priceMode}
+                    presetId={presetId}
+                    assetsBase={assetsBase}
+                    onOwnPhoto={() => setHasYardPhoto(true)}
+                    onEdit={() => switchFromPanel('configurator')}
+                    onRequestQuote={() => openFunnel('yard')}
+                  />
+                </Suspense>
+              </ErrorBoundary>
             </div>
           )}
           {showLeadPreview && mode === 'output' && (

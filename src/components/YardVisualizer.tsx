@@ -16,13 +16,15 @@ import {
   placeOnPhoto,
 } from '../engine/photoMatch';
 import type { LightMatch } from '../engine/photoMatch';
-import { createSceneKit } from '../engine/scene';
+import { MAX_PHOTO_SIDE, PhotoError, loadImage, rejectReason, shrinkPhoto } from '../engine/photoUpload';
+import { saveImage } from '../engine/saveImage';
+import { createSceneKit, watchContext } from '../engine/scene';
 import type { SceneKit } from '../engine/scene';
 import { SHADOW_COVERAGE, getContactShadowTexture } from '../engine/textures';
 import { SAMPLE_PRESETS, samplePhotoUrl } from '../engine/types';
 import type { GarageConfig, PriceBreakdown, PriceMode, SamplePreset, YardPlacement } from '../engine/types';
 import { ChevronIcon, CloseIcon, DownloadIcon, MoveIcon, PencilIcon, UploadIcon } from './Icons';
-import { Slider, Toggle } from './ui';
+import { Modal, Slider, Toggle } from './ui';
 
 interface Photo {
   id: string;
@@ -51,21 +53,10 @@ interface YardVisualizerProps {
   onRequestQuote: () => void;
 }
 
-const MAX_EXPORT_SIDE = 1600;
+const OWN_PHOTO = 'own';
 /** Wtyczka WordPress przyjmuje PNG do 3 MB. Przy tej liczbie pikseli nawet szczegółowe zdjęcie się mieści. */
 const MAX_LEAD_PIXELS = 960_000;
-const MAX_UPLOAD_MB = 20;
 const CAPTION = 'Wizualizacja poglądowa';
-
-function loadImage(src: string, crossOrigin: string | null = null): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    image.crossOrigin = crossOrigin;
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error('Nie udało się wczytać zdjęcia.'));
-    image.src = src;
-  });
-}
 
 /** Zdjęcie z innej domeny bez zgody CORS da się pokazać, ale nie da się go zapisać do pliku PNG. */
 async function loadSample(src: string): Promise<HTMLImageElement> {
@@ -106,6 +97,14 @@ class YardOverlay {
     this.content.add(this.shadow);
     this.pivot.add(this.content);
     this.kit.scene.add(this.pivot);
+  }
+
+  get canvas(): HTMLCanvasElement {
+    return this.kit.renderer.domElement;
+  }
+
+  isLost(): boolean {
+    return this.kit.renderer.getContext().isContextLost();
   }
 
   setActive(active: boolean): void {
@@ -210,13 +209,6 @@ function drawCaption(ctx: CanvasRenderingContext2D, width: number, height: numbe
   ctx.fillText(CAPTION, width - textWidth - margin * 2, height - size - margin);
 }
 
-function download(dataUrl: string, fileName: string): void {
-  const link = document.createElement('a');
-  link.href = dataUrl;
-  link.download = fileName;
-  link.click();
-}
-
 /** Środek garażu nie wychodzi poza zdjęcie, więc zawsze da się go złapać i wrócić. */
 const clampToPhoto = (value: number): number => Math.min(0.95, Math.max(-0.95, value));
 
@@ -236,6 +228,7 @@ export function YardVisualizer({
   const overlayRef = useRef<YardOverlay | null>(null);
   const uploadUrlRef = useRef<string | null>(null);
   const loadIdRef = useRef(0);
+  const ownPlacementRef = useRef(DEFAULT_PLACEMENT);
   const gripRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ x: number; y: number; placement: YardPlacement } | null>(null);
   const filterId = `light-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
@@ -246,7 +239,13 @@ export function YardVisualizer({
   const [light, setLight] = useState<LightMatch>(NEUTRAL_LIGHT);
   const [hasShadow, setHasShadow] = useState(true);
   const [message, setMessage] = useState('');
+  const [isLoadingPhoto, setIsLoadingPhoto] = useState(false);
+  /** Gotowy obraz do przytrzymania palcem, gdy przeglądarka nie potrafi zapisać pliku. */
+  const [savePreview, setSavePreview] = useState<string | null>(null);
   const [isUnsupported, setIsUnsupported] = useState(false);
+  const [isContextLost, setIsContextLost] = useState(false);
+  /** Zmiana wartości buduje scenę od nowa, np. po odzyskaniu karty graficznej. */
+  const [sceneKey, setSceneKey] = useState(0);
 
   const move = useCallback((patch: Partial<YardPlacement>): void => {
     setPlacement((current) => ({ ...current, ...patch }));
@@ -264,12 +263,14 @@ export function YardVisualizer({
       const preset = SAMPLE_PRESETS.find((p) => p.id === id);
       if (!preset) return;
       const loadId = ++loadIdRef.current;
+      setIsLoadingPhoto(false);
       try {
         const src = samplePhotoUrl(preset.id, assetsBase);
         const image = await loadSample(src);
         if (loadId !== loadIdRef.current) return;
         showPhoto({ id, src, image }, preset.placement);
       } catch {
+        if (loadId !== loadIdRef.current) return;
         setMessage('Nie udało się wczytać przykładowego zdjęcia. Wgraj własne.');
       }
     },
@@ -279,6 +280,20 @@ export function YardVisualizer({
   useEffect(() => {
     if (!uploadUrlRef.current) void selectSample(presetId);
   }, [presetId, selectSample]);
+
+  useEffect(() => {
+    if (photo?.id === OWN_PHOTO) ownPlacementRef.current = placement;
+  }, [photo, placement]);
+
+  // Po zamknięciu widoku trwające wczytywanie przepada, a zdjęcie klienta znika z pamięci.
+  useEffect(
+    () => () => {
+      loadIdRef.current++;
+      if (uploadUrlRef.current) URL.revokeObjectURL(uploadUrlRef.current);
+      uploadUrlRef.current = null;
+    },
+    [],
+  );
 
   useEffect(() => {
     const layer = layerRef.current;
@@ -292,55 +307,78 @@ export function YardVisualizer({
       return;
     }
     overlayRef.current = overlay;
+    setIsContextLost(false);
+    const unwatch = watchContext(
+      overlay.canvas,
+      () => setIsContextLost(true),
+      () => setSceneKey((key) => key + 1),
+    );
     const observer = new ResizeObserver(() => overlay.resize(layer.clientWidth, layer.clientHeight));
     observer.observe(layer);
     return () => {
       observer.disconnect();
+      unwatch();
       overlay.dispose();
       overlayRef.current = null;
     };
-  }, []);
+  }, [sceneKey]);
 
-  useEffect(() => overlayRef.current?.setActive(isActive), [isActive]);
-  useEffect(() => overlayRef.current?.setConfig(config), [config]);
-  useEffect(() => overlayRef.current?.setPlacement(placement), [placement]);
-  useEffect(() => overlayRef.current?.setShadow(hasShadow), [hasShadow]);
+  useEffect(() => overlayRef.current?.setActive(isActive), [isActive, sceneKey]);
+  useEffect(() => overlayRef.current?.setConfig(config), [config, sceneKey]);
+  useEffect(() => overlayRef.current?.setPlacement(placement), [placement, sceneKey]);
+  useEffect(() => overlayRef.current?.setShadow(hasShadow), [hasShadow, sceneKey]);
 
   const handleUpload = async (file: File | undefined): Promise<void> => {
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setMessage('To nie jest zdjęcie. Wybierz plik JPG, PNG lub WebP.');
+    const reason = rejectReason(file);
+    if (reason) {
+      setMessage(reason);
       return;
     }
-    if (file.size > MAX_UPLOAD_MB * 1024 * 1024) {
-      setMessage(`Zdjęcie jest za duże. Limit to ${MAX_UPLOAD_MB} MB.`);
-      return;
-    }
-    loadIdRef.current++;
-    const src = URL.createObjectURL(file);
+    // Późniejszy wybór wygrywa, nawet gdy wcześniejsze, większe zdjęcie skończy się wczytywać po nim.
+    const loadId = ++loadIdRef.current;
+    setMessage('');
+    setIsLoadingPhoto(true);
+    let src: string | null = null;
     try {
+      src = URL.createObjectURL(await shrinkPhoto(file));
       const image = await loadImage(src);
+      if (loadId !== loadIdRef.current) {
+        URL.revokeObjectURL(src);
+        return;
+      }
       if (uploadUrlRef.current) URL.revokeObjectURL(uploadUrlRef.current);
       uploadUrlRef.current = src;
-      const next = { id: 'own', src, image };
+      const next = { id: OWN_PHOTO, src, image };
       setOwnPhoto(next);
       showPhoto(next, DEFAULT_PLACEMENT);
       onOwnPhoto();
       pushDataLayer('yard_photo_upload', { width: image.naturalWidth, height: image.naturalHeight });
-    } catch {
-      URL.revokeObjectURL(src);
-      setMessage('Przeglądarka nie odczytała tego zdjęcia. Zapisz je jako JPG i spróbuj ponownie.');
+    } catch (error) {
+      if (src) URL.revokeObjectURL(src);
+      if (loadId !== loadIdRef.current) return;
+      setMessage(error instanceof PhotoError ? error.message : 'Nie udało się wczytać zdjęcia. Spróbuj ponownie.');
+    } finally {
+      if (loadId === loadIdRef.current) setIsLoadingPhoto(false);
     }
   };
 
-  /** Składa zdjęcie, garaż i podpis w jeden obraz PNG. */
-  const compose = (maxPixels = Infinity): string | null => {
+  /** Wraca do wgranego zdjęcia razem z ustawieniem garażu, które klient na nim zostawił. */
+  const showOwnPhoto = (): void => {
+    if (!ownPhoto || photo?.id === OWN_PHOTO) return;
+    loadIdRef.current++;
+    setIsLoadingPhoto(false);
+    showPhoto(ownPhoto, ownPlacementRef.current);
+  };
+
+  /** Składa zdjęcie, garaż i podpis w jeden obraz. */
+  const compose = (maxPixels = Infinity): HTMLCanvasElement | null => {
     const overlay = overlayRef.current;
-    if (!photo || !overlay) return null;
+    if (!photo || !overlay || overlay.isLost()) return null;
     const { naturalWidth, naturalHeight } = photo.image;
     const ratio = Math.min(
       1,
-      MAX_EXPORT_SIDE / Math.max(naturalWidth, naturalHeight),
+      MAX_PHOTO_SIDE / Math.max(naturalWidth, naturalHeight),
       Math.sqrt(maxPixels / (naturalWidth * naturalHeight)),
     );
     const width = Math.round(naturalWidth * ratio);
@@ -361,13 +399,13 @@ export function YardVisualizer({
     }
     ctx.drawImage(layer, 0, 0);
     drawCaption(ctx, width, height);
-    return canvas.toDataURL('image/png');
+    return canvas;
   };
 
   useImperativeHandle(ref, () => ({
     capture: () => {
       try {
-        return compose(MAX_LEAD_PIXELS);
+        return compose(MAX_LEAD_PIXELS)?.toDataURL('image/png') ?? null;
       } catch {
         // Zdjęcie z innej domeny bez zgody CORS. Formularz dostanie wtedy widok 3D.
         return null;
@@ -375,20 +413,19 @@ export function YardVisualizer({
     },
   }));
 
-  const handleDownload = (): void => {
-    let url: string | null;
+  const handleDownload = async (): Promise<void> => {
     try {
-      url = compose();
+      const canvas = compose();
+      if (!canvas) {
+        setMessage('Podgląd nie jest jeszcze gotowy. Spróbuj ponownie za chwilę.');
+        return;
+      }
+      const method = await saveImage(canvas, 'garaz-na-dzialce.png');
+      if (method === 'preview') setSavePreview(canvas.toDataURL('image/png'));
+      pushDataLayer('yard_image_download', { sample: photo?.id, method });
     } catch {
       setMessage('Tego zdjęcia nie można zapisać do pliku. Wgraj własne zdjęcie działki.');
-      return;
     }
-    if (!url) {
-      setMessage('Najpierw wczytaj zdjęcie.');
-      return;
-    }
-    download(url, 'garaz-na-dzialce.png');
-    pushDataLayer('yard_image_download', { sample: photo?.id });
   };
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>): void => {
@@ -440,6 +477,17 @@ export function YardVisualizer({
     setLight((current) => ({ ...current, ...patch }));
   };
 
+  const fileInput = (
+    <input
+      type="file"
+      accept="image/*,.heic,.heif"
+      onChange={(event) => {
+        void handleUpload(event.currentTarget.files?.[0]);
+        event.currentTarget.value = '';
+      }}
+    />
+  );
+
   return (
     <div className="workspace">
       <section className="yard-main" aria-label="Garaż na zdjęciu działki">
@@ -463,6 +511,11 @@ export function YardVisualizer({
               style={isLightNeutral ? undefined : { filter: `url(#${filterId})` }}
             />
             {!isUnsupported && <div ref={gripRef} className="stage-grip" style={grip} />}
+            {(isLoadingPhoto || isContextLost) && (
+              <p className="stage-status" role="status">
+                {isLoadingPhoto ? 'Przygotowujemy zdjęcie...' : 'Wznawiamy podgląd garażu...'}
+              </p>
+            )}
           </div>
           <svg width="0" height="0" aria-hidden="true" className="sr-only">
             <filter id={filterId} colorInterpolationFilters="sRGB">
@@ -490,7 +543,7 @@ export function YardVisualizer({
             </p>
           )}
           <div className="cta-row">
-            <button type="button" className="button" disabled={!photo || isUnsupported} onClick={handleDownload}>
+            <button type="button" className="button" disabled={!photo || isUnsupported} onClick={() => void handleDownload()}>
               <DownloadIcon />
               <span>Pobierz obraz PNG</span>
             </button>
@@ -526,19 +579,26 @@ export function YardVisualizer({
                   <span>{index === 0 ? 'Podjazd' : 'Trawnik'}</span>
                 </button>
               ))}
-              <label className="photo photo-upload" data-active={photo?.id === 'own' || undefined}>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(event) => {
-                    void handleUpload(event.currentTarget.files?.[0]);
-                    event.currentTarget.value = '';
-                  }}
-                />
-                {ownPhoto ? <img src={ownPhoto.src} alt="" /> : <UploadIcon />}
-                <span>Wgraj własne zdjęcie</span>
-              </label>
+              {ownPhoto ? (
+                <button type="button" className="photo" aria-pressed={photo?.id === OWN_PHOTO} onClick={showOwnPhoto}>
+                  <img src={ownPhoto.src} alt="" />
+                  <span>Twoje zdjęcie</span>
+                </button>
+              ) : (
+                <label className="photo">
+                  {fileInput}
+                  <UploadIcon />
+                  <span>Wgraj własne zdjęcie</span>
+                </label>
+              )}
             </div>
+            {ownPhoto && (
+              <label className="button button-wide photo-change">
+                {fileInput}
+                <UploadIcon />
+                <span>Zmień zdjęcie</span>
+              </label>
+            )}
           </div>
           <Slider
             label="Skala"
@@ -616,6 +676,15 @@ export function YardVisualizer({
           </button>
         </div>
       </aside>
+
+      {savePreview && (
+        <Modal title="Zapisz obraz" onClose={() => setSavePreview(null)}>
+          <div className="stack">
+            <p>Przytrzymaj obraz palcem i wybierz zapisanie do telefonu.</p>
+            <img className="save-preview" src={savePreview} alt="Twój garaż na zdjęciu działki" />
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

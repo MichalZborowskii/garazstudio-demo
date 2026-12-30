@@ -2,7 +2,7 @@ import { SAMPLES_URL } from '../engine/types';
 
 const FACTS = [
   { title: 'Działa na każdej stronie', detail: 'WordPress, sklep lub własna strona' },
-  { title: 'Wdrożenie pod klucz', detail: 'Ty wysyłasz tylko cennik i logo' },
+  { title: 'Wdrożenie pod klucz', detail: 'Gotowe w 5-7 dni roboczych' },
   { title: 'Od 299 zł netto', detail: 'Stały abonament miesięczny' },
 ] as const;
 
@@ -42,16 +42,25 @@ export function Hero({ onStartDemo, onOrder }: HeroProps) {
       </div>
       <figure className="hero-media">
         <div className="hero-photo">
-          <img
-            src={`${SAMPLES_URL}yard-1-after.jpg`}
-            alt="Wizualizacja grafitowego garażu z bramą w kolorze złoty dąb na podjeździe przy domu"
-            width={1400}
-            height={787}
-            fetchPriority="high"
-          />
+          {/* Te same pliki i `sizes` ma `preload` w index.html. Zmieniaj oba miejsca razem. */}
+          <picture>
+            <source
+              type="image/webp"
+              srcSet={`${SAMPLES_URL}yard-1-after-768.webp 768w, ${SAMPLES_URL}yard-1-after-1400.webp 1400w`}
+              sizes="(max-width: 959px) 100vw, 50vw"
+            />
+            <img
+              src={`${SAMPLES_URL}yard-1-after.jpg`}
+              alt="Wizualizacja grafitowego garażu z bramą w kolorze złoty dąb na podjeździe przy domu"
+              width={1400}
+              height={787}
+              fetchPriority="high"
+              decoding="async"
+            />
+          </picture>
         </div>
         <figcaption>
-          <span>Wizualizacja na podjeździe klienta</span>
+          <span>Przykładowa wizualizacja na podjeździe</span>
           <span>Garaż 6 x 5 m, grafit i złoty dąb</span>
         </figcaption>
       </figure>

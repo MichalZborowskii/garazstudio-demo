@@ -131,6 +131,7 @@ Ustawienia możesz też podać w `window.GarazStudioConfig` albo wstawić widget
 Widget wysyła zdarzenia do `window.dataLayer`. Tagi GA4, Google Ads i Meta Pixel ustawiasz w GTM na stronie producenta.
 `generate_lead` pojawia się raz, dopiero gdy serwer przyjmie zapytanie. Jego wartość to cena brutto projektu
 (brak przy ukrytej cenie). E-mail i telefon są skrótami SHA-256.
+Bez `leadEndpoint` widget wysyła `demo_lead_preview`, więc demo nie zawyża konwersji.
 
 ## Strona sprzedażowa
 
@@ -149,12 +150,15 @@ Przed startem sprzedaży:
 1. Ustaw co najmniej jedną z powyższych zmiennych.
 2. Dodaj politykę prywatności, regulamin i dane firmy. Treść zgód sprawdź z prawnikiem.
 3. Dodaj GTM i baner zgód z Consent Mode v2.
-4. Podłącz domenę i zmień `og:image` w `index.html` na jej pełny adres.
-5. Usuń `noindex, nofollow` z `index.html`.
+4. Podłącz domenę i wpisz jej pełny adres w `og:url`, `og:image` i `twitter:image` w `index.html`.
+5. Usuń `noindex, nofollow` z `index.html`. Do tego czasu strona nie trafi do Google.
 
 ## Co gdzie leży
 
 - `src/components/ConfiguratorApp.tsx` - cały konfigurator, wspólny dla strony i widgetu.
+- `GarageViewport3D.tsx` i `YardVisualizer.tsx` ładują się dopiero przy konfiguratorze. Nie importuj `three`
+  ani `textures.ts` w kodzie strony. Próbki kolorów bez `three` maluje `src/engine/finishPaint.ts`.
+- `src/engine/photoUpload.ts` (wgrywanie i zmniejszanie zdjęć), `src/engine/saveImage.ts` (zapis PNG na telefonie).
 - `src/embed.tsx`, `vite.embed.config.ts` - widget w Shadow DOM. `src/engine/shadowCss.ts` przerabia `styles.css`.
 - `src/engine/` - logika: `rules.ts` (wymiary i kolizje), `layout.ts` (bramy i otwory), `pricing.ts` (cena),
   `tenantConfig.ts` (ustawienia producenta), `shareLink.ts` (link do projektu), `leadSubmission.ts` (wysyłka),

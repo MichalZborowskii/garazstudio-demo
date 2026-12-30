@@ -4,7 +4,7 @@ import { buildEnhancedConversion, pushDataLayer, toE164 } from '../engine/analyt
 import { PRICE_CAPTIONS, formatPrice } from '../engine/format';
 import { submitLead } from '../engine/leadSubmission';
 import { SubmitError } from '../engine/postJson';
-import { printProjectCard } from '../engine/printIsolated';
+import { PRINT_BLOCKED_MESSAGE, printProjectCard } from '../engine/printIsolated';
 import { calculateLeadScore, toLeadPrice } from '../engine/pricing';
 import type { TenantConfig } from '../engine/tenantConfig';
 import { SITE_LABELS, TIMING_LABELS, VOIVODESHIPS } from '../engine/types';
@@ -101,6 +101,7 @@ export function LeadFunnelModal({
   const [honeypot, setHoneypot] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [sendError, setSendError] = useState('');
+  const [isPrintBlocked, setIsPrintBlocked] = useState(false);
   const isSendingRef = useRef(false);
   /** Ponowna wysyłka tych samych danych ma ten sam numer, więc serwer rozpozna powtórkę. */
   const attemptRef = useRef<{ key: string; leadId: string } | null>(null);
@@ -322,6 +323,11 @@ export function LeadFunnelModal({
 
       {step === 2 && (
         <form className="stack" noValidate onSubmit={submitContact}>
+          {!isLive && (
+            <p className="notice">
+              Tryb pokazowy - nie wpisuj prawdziwych danych albo kliknij "Wypełnij przykładowe dane".
+            </p>
+          )}
           {sampleButton}
           <TextField
             label="Imię"
@@ -388,8 +394,15 @@ export function LeadFunnelModal({
             </label>
           </div>
           <p className="hint">
-            {tenant.priceMode === 'hidden' ? 'Wizualizację masz' : 'Wizualizację i cenę masz'} bez tej zgody. Dane dostanie tylko {recipient.name}, żeby przygotować ofertę.
-            {snapshot.isYard && ' Do zapytania dołączymy obraz garażu na zdjęciu działki.'}
+            {isLive ? (
+              <>
+                {tenant.priceMode === 'hidden' ? 'Wizualizację masz' : 'Wizualizację i cenę masz'} bez tej zgody. Dane
+                dostanie tylko {recipient.name}, żeby przygotować ofertę.
+                {snapshot.isYard && ' Do zapytania dołączymy obraz garażu na zdjęciu działki.'}
+              </>
+            ) : (
+              'To tryb demo - dane nie są nigdzie wysyłane.'
+            )}
           </p>
           {!needsCode && sendStatus}
           <div className="cta-row">
@@ -457,13 +470,19 @@ export function LeadFunnelModal({
                 <dd>{lead.contact.phone}</dd>
               </div>
             </dl>
+            {isPrintBlocked && (
+              <p className="notice" role="alert">
+                {PRINT_BLOCKED_MESSAGE}
+              </p>
+            )}
             <div className={`cta-row cta-stack${onOrderB2B ? '' : ' cta-single'}`}>
               <button
                 type="button"
                 className="button cta-full"
                 onClick={() => {
-                  pushDataLayer('config_print', { lead_id: lead.lead_id });
-                  printProjectCard({ config: lead.configuration, price, tenant, snapshot, lead });
+                  const hasPrinted = printProjectCard({ config: lead.configuration, price, tenant, snapshot, lead });
+                  setIsPrintBlocked(!hasPrinted);
+                  if (hasPrinted) pushDataLayer('config_print', { lead_id: lead.lead_id });
                 }}
               >
                 <PrintIcon />

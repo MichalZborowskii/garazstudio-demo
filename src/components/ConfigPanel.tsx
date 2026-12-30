@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { listPlanItems } from '../engine/describe';
+import { getSwatchUrl } from '../engine/finishPaint';
 import {
   PRICE_CAPTIONS,
   formatCompact,
@@ -35,7 +36,6 @@ import {
   updateOpening,
 } from '../engine/layout';
 import type { TenantConfig } from '../engine/tenantConfig';
-import { getSwatchUrl } from '../engine/textures';
 import {
   CARPORT_FILL_LABELS,
   FINISH_CATALOG,
@@ -741,6 +741,18 @@ export function ConfigPanel({
     ),
   };
 
+  /** Strzałki przełączają zakładki. Fokus idzie za wyborem, a Tab wchodzi od razu do ustawień. */
+  const moveTab = (event: KeyboardEvent<HTMLButtonElement>): void => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (step === undefined) return;
+    event.preventDefault();
+    const index = (SECTIONS.findIndex(({ id }) => id === section) + step + SECTIONS.length) % SECTIONS.length;
+    const next = SECTIONS[index];
+    if (!next) return;
+    setSection(next.id);
+    (event.currentTarget.parentElement?.children[index] as HTMLElement | undefined)?.focus();
+  };
+
   const priceText = (
     <span>
       <small>{PRICE_CAPTIONS[priceMode]}</small>
@@ -768,7 +780,9 @@ export function ConfigPanel({
             id={`tab-${id}`}
             aria-selected={id === section}
             aria-controls="panel-section"
+            tabIndex={id === section ? 0 : -1}
             onClick={() => setSection(id)}
+            onKeyDown={moveTab}
           >
             {label}
           </button>

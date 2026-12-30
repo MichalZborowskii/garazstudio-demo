@@ -27,7 +27,8 @@ interface AppProps {
 export function App({ tenant = DEFAULT_TENANT }: AppProps) {
   const [inquiryPlan, setInquiryPlan] = useState<PlanId | null>(null);
   const configuratorRef = useRef<ConfiguratorHandle>(null);
-  const orderDefault = (): void => setInquiryPlan('pro');
+  /** Strona obiecuje cenę od 299 zł, więc ogólne przyciski otwierają pakiet Start. */
+  const orderDefault = (): void => setInquiryPlan('start');
 
   return (
     <div style={accentStyle(tenant)}>
@@ -48,7 +49,7 @@ export function App({ tenant = DEFAULT_TENANT }: AppProps) {
         <ImplementationSection onOrder={orderDefault} />
         <ExamplesSection tenant={tenant} onLoadPreset={(preset) => configuratorRef.current?.loadPreset(preset)} />
         <RoiCalculatorSection onOrder={orderDefault} />
-        <TrustSection onOrder={orderDefault} />
+        <TrustSection />
         <PricingSection onSelect={setInquiryPlan} />
         <FaqSection />
       </main>

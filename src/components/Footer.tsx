@@ -26,7 +26,7 @@ export function Footer({ onOrder }: FooterProps) {
           </button>
         </div>
         <div className="footer-notes">
-          <p>GarażStudio - Michał Zborowski</p>
+          <p>GarażStudio</p>
           <p>Wersja pokazowa oferty i narzędzia.</p>
         </div>
       </div>

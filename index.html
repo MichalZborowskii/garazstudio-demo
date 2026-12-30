@@ -5,14 +5,29 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>GarażStudio - Konfigurator garaży 3D dla producentów</title>
     <meta name="description" content="Klient sam składa garaż w 3D, widzi cenę i przymierza go na zdjęciu działki. Ty dostajesz gotowe zapytanie. Wdrożenie pod klucz na Twojej stronie, od 299 zł netto miesięcznie." />
+    <!-- Zdejmij noindex po podpięciu docelowej domeny -->
     <meta name="robots" content="noindex, nofollow" />
     <meta name="theme-color" content="#0F172A" />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="GarażStudio" />
+    <meta property="og:url" content="https://michalzborowskii.github.io/garazstudio-demo/" />
     <meta property="og:locale" content="pl_PL" />
     <meta property="og:title" content="GarażStudio - Konfigurator garaży 3D dla producentów" />
     <meta property="og:description" content="Klient sam składa garaż w 3D, widzi cenę i przymierza go na zdjęciu działki. Ty dostajesz gotowe zapytanie. Wdrożenie pod klucz na Twojej stronie, od 299 zł netto miesięcznie." />
-    <meta property="og:image" content="https://michalzborowskii.github.io/garazstudio-demo/samples/yard-1-after.jpg" />
+    <meta property="og:image" content="https://michalzborowskii.github.io/garazstudio-demo/og-card.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="GarażStudio - konfigurator garaży 3D na Twoją stronę. Grafitowy garaż z bramą w kolorze złoty dąb na podjeździe." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="GarażStudio - Konfigurator garaży 3D dla producentów" />
+    <meta name="twitter:description" content="Klient sam składa garaż w 3D, widzi cenę i przymierza go na zdjęciu działki. Ty dostajesz gotowe zapytanie. Od 299 zł netto miesięcznie." />
+    <meta name="twitter:image" content="https://michalzborowskii.github.io/garazstudio-demo/og-card.jpg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <!-- Te same pliki i sizes ma <picture> w src/components/Hero.tsx. Zmieniaj oba miejsca razem. -->
+    <link rel="preload" as="image" type="image/webp" imagesrcset="./samples/yard-1-after-768.webp 768w, ./samples/yard-1-after-1400.webp 1400w" imagesizes="(max-width: 959px) 100vw, 50vw" fetchpriority="high" />
   </head>
   <body>
     <div id="root"></div>

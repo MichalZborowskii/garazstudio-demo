@@ -5,7 +5,7 @@ import { describeConfig, describePrice, summarizeGates } from '../engine/describ
 import { formatCompact } from '../engine/format';
 import { countOpenings } from '../engine/layout';
 import { toLeadPrice } from '../engine/pricing';
-import { printProjectCard } from '../engine/printIsolated';
+import { PRINT_BLOCKED_MESSAGE, printProjectCard } from '../engine/printIsolated';
 import type { TenantConfig } from '../engine/tenantConfig';
 import { ROOF_LABELS, SITE_LABELS, TIMING_LABELS, VOIVODESHIPS } from '../engine/types';
 import type { GarageConfig, LeadPayload, PriceBreakdown } from '../engine/types';
@@ -110,7 +110,7 @@ function TechnicalPreview({ json }: { json: string }) {
         <p className="dark-note">
           {output === 'json'
             ? 'Ten sam zestaw pól trafia do CRM, Arkuszy Google albo na Twój adres webhook.'
-            : 'Lista rośnie przy każdej zmianie w demo. Po formularzu pojawi się generate_lead ze skrótami SHA-256.'}
+            : 'Lista rośnie przy każdej zmianie w demo. Po formularzu pojawi się demo_lead_preview. Po wdrożeniu to samo miejsce zajmuje generate_lead ze skrótami SHA-256.'}
         </p>
         <button type="button" className="button button-on-dark" onClick={() => void copy()}>
           <CopyIcon />
@@ -132,6 +132,7 @@ export function LeadOutputPreview({
   onOpenForm,
   onOrderB2B,
 }: LeadOutputPreviewProps) {
+  const [isPrintBlocked, setIsPrintBlocked] = useState(false);
   // Po zmianie garażu wysłane zapytanie opisuje już inną konfigurację, więc wracamy do szkicu.
   const sent = lead?.configuration === config ? lead : null;
   const voivodeship = VOIVODESHIPS.find((v) => v.id === config.voivodeship)?.name ?? '';
@@ -190,8 +191,15 @@ export function LeadOutputPreview({
       project_url: projectUrl,
       recipient: { id: tenant.id, name: tenant.recipientLabel },
     };
-    pushDataLayer('config_print', { lead_id: sent?.lead_id ?? null });
-    printProjectCard({ config, price, tenant, snapshot: (sent && leadSnapshot) || onCapture(), lead: card });
+    const hasPrinted = printProjectCard({
+      config,
+      price,
+      tenant,
+      snapshot: (sent && leadSnapshot) || onCapture(),
+      lead: card,
+    });
+    setIsPrintBlocked(!hasPrinted);
+    if (hasPrinted) pushDataLayer('config_print', { lead_id: sent?.lead_id ?? null });
   };
 
   return (
@@ -244,6 +252,11 @@ export function LeadOutputPreview({
             </div>
           ))}
         </dl>
+        {isPrintBlocked && (
+          <p className="notice" role="alert">
+            {PRINT_BLOCKED_MESSAGE}
+          </p>
+        )}
         <button type="button" className="button card-cta" onClick={print}>
           <PrintIcon />
           <span>Wydrukuj / zapisz kartę PDF</span>

@@ -18,8 +18,11 @@ import type { CarportWidth, GarageConfig, GateItem, OpeningItem } from './types'
 export const SHARE_PARAM = 'cfg';
 const VERSION = 1;
 const MAX_TOKEN_LENGTH = 6000;
-/** Parametry reklam opisują jedno kliknięcie, więc nie przechodzą do wysyłanego linku. */
-const TRACKING_PARAM = /^(utm_|_gl$|gad_|gclid$|gbraid$|wbraid$|fbclid$|msclkid$|ttclid$)/i;
+/**
+ * Z adresu strony zostaje tylko to, bez czego WordPress bez "ładnych linków" otworzyłby stronę główną.
+ * Lista dozwolonych, a nie zakazanych: nowe parametry reklam odpadają same.
+ */
+const PAGE_PARAMS: ReadonlySet<string> = new Set(['page_id', 'p']);
 
 function toBase64Url(value: string): string {
   const binary = Array.from(new TextEncoder().encode(value), (byte) => String.fromCharCode(byte)).join('');
@@ -174,10 +177,10 @@ export function decodeConfigFromQuery(search: string): GarageConfig | null {
   }
 }
 
-/** Pełny adres projektu na bieżącej stronie, bez parametrów reklam i kotwicy. */
+/** Czysty adres bieżącej strony z samą konfiguracją, bez parametrów reklam i kotwicy. */
 export function buildShareUrl(config: GarageConfig, href: string): string {
   const url = new URL(href);
-  for (const key of [...url.searchParams.keys()]) if (TRACKING_PARAM.test(key)) url.searchParams.delete(key);
+  for (const key of [...url.searchParams.keys()]) if (!PAGE_PARAMS.has(key)) url.searchParams.delete(key);
   url.searchParams.set(SHARE_PARAM, new URLSearchParams(encodeConfigToQuery(config)).get(SHARE_PARAM) ?? '');
   url.hash = '';
   return url.toString();

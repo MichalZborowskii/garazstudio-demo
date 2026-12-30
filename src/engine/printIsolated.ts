@@ -2,7 +2,11 @@ import { createElement } from 'react';
 import { PrintSheetContent } from '../components/PrintSheet';
 import type { PrintSheetProps } from '../components/PrintSheet';
 import printStyles from '../print.css?inline';
+import { isInAppBrowser } from './inAppBrowser';
 import { renderDetached } from './renderMarkup';
+
+export const PRINT_BLOCKED_MESSAGE =
+  'Drukowanie PDF nie działa wewnątrz aplikacji (Facebook/Instagram). Otwórz stronę w Chrome lub Safari.';
 
 /** Wolne logo albo zdjęcie nie blokuje druku dłużej niż tyle. */
 const LOAD_TIMEOUT = 5000;
@@ -19,8 +23,10 @@ export function buildPrintDocument(title: string, body: string, styles: string):
 /**
  * Drukuje samą kartę projektu z osobnego dokumentu w ukrytej ramce.
  * Dzięki temu na wydruk nie trafia nagłówek, stopka ani styl strony producenta.
+ * Oddaje false, gdy przeglądarka wbudowana w aplikację nie umie drukować. Pokaż wtedy `PRINT_BLOCKED_MESSAGE`.
  */
-export function printProjectCard(props: PrintSheetProps): void {
+export function printProjectCard(props: PrintSheetProps): boolean {
+  if (isInAppBrowser()) return false;
   const body = renderDetached(createElement(PrintSheetContent, props), (container) => container.innerHTML);
   const iframe = document.createElement('iframe');
   iframe.title = 'Karta konfiguracji do druku';
@@ -54,4 +60,5 @@ export function printProjectCard(props: PrintSheetProps): void {
   iframe.addEventListener('load', print);
   const loadTimer = window.setTimeout(print, LOAD_TIMEOUT);
   document.body.append(iframe);
+  return true;
 }

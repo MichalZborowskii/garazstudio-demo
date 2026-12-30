@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { formatCompact, formatNumber, formatPln } from '../engine/format';
-import { ROI_LIMITS, estimateRoi } from '../engine/roi';
+import { FIRST_YEAR_NET, ROI_LIMITS, estimateRoi } from '../engine/roi';
 import { CheckIcon } from './Icons';
-import { START_MONTHLY_NET } from './plans';
+import { START_MONTHLY_NET, START_SETUP_NET } from './plans';
 import { Slider } from './ui';
 
 const GUARANTEES = [
@@ -48,15 +48,15 @@ interface RoiCalculatorSectionProps {
 export function RoiCalculatorSection({ onOrder }: RoiCalculatorSectionProps) {
   const [visits, setVisits] = useState<number>(ROI_LIMITS.visits.initial);
   const [margin, setMargin] = useState<number>(ROI_LIMITS.margin.initial);
-  const { extraInquiries, extraProfit, returnMultiple, monthsPerGarage } = estimateRoi(visits, margin);
-  const garagePayback = `Zysk z 1 dodatkowego garażu pokrywa abonament na ${monthsPerGarage}\u00a0mies.`;
+  const { extraInquiries, extraProfit, garagesToPayBack } = estimateRoi(visits, margin);
+  const garages = garagesToPayBack === 1 ? 'dodatkowym garażu' : 'dodatkowych garażach';
 
   return (
     <section id="zwrot" className="section">
       <div className="container">
         <div className="split">
           <div className="split-text roi-text">
-            <p className="kicker mono">KALKULATOR ZWROTU</p>
+            <p className="kicker mono">SYMULACJA ZWROTU</p>
             <h2>Sprawdź, przy ilu garażach konfigurator zwraca się z nadwyżką</h2>
             <div className="roi-fields">
               <RangeField
@@ -75,36 +75,30 @@ export function RoiCalculatorSection({ onOrder }: RoiCalculatorSectionProps) {
               />
             </div>
             <p className="hint">
-              Szacunek przy wzroście konwersji z 1,5% do 2,0% i zamknięciu 15% zapytań. Do abonamentu dochodzi
-              jednorazowe wdrożenie 690 zł netto.
+              Szacunek przy wzroście konwersji o 30% (z 1,5% do 1,95%) i zamknięciu 15% zapytań. To symulacja, a nie
+              gwarancja wyniku.
             </p>
           </div>
           <div className="dark roi-panel">
             <dl className="roi-results">
               <div>
                 <dt>Dodatkowe zapytania / mies.</dt>
-                <dd>+{formatNumber(extraInquiries)}</dd>
+                <dd>+{formatCompact(extraInquiries)}</dd>
               </div>
               <div className="roi-profit">
                 <dt>Szacunkowy dodatkowy zysk / mies.</dt>
                 <dd>+{formatPln(extraProfit)}</dd>
               </div>
               <div>
-                <dt>Koszt pakietu Start</dt>
+                <dt>Abonament Start</dt>
                 <dd>
-                  {formatPln(START_MONTHLY_NET)} <small>netto / mies.</small>
+                  {formatPln(START_MONTHLY_NET)} <small>netto/mies.</small>
+                  <small className="roi-setup">(+ {formatPln(START_SETUP_NET)} wdrożenie jednorazowo)</small>
                 </dd>
               </div>
             </dl>
             <p className="roi-summary" aria-live="polite">
-              {returnMultiple === null ? (
-                garagePayback
-              ) : (
-                <>
-                  Zwrot {formatCompact(returnMultiple)}x względem abonamentu Start
-                  <span>{garagePayback}</span>
-                </>
-              )}
+              W 1. roku ({formatPln(FIRST_YEAR_NET)} netto): zwraca się po ok. {garagesToPayBack} {garages}
             </p>
             <button type="button" className="button button-light" onClick={onOrder}>
               Pokaż na moim cenniku
