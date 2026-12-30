@@ -9,6 +9,7 @@ import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
 import { ImplementationSection } from './components/ImplementationSection';
+import { MetricsSection } from './components/MetricsSection';
 import type { PlanId } from './components/plans';
 import { PricingSection } from './components/PricingSection';
 import { SectionHead } from './components/SectionHead';
@@ -31,6 +32,7 @@ export function App({ tenant = DEFAULT_TENANT }: AppProps) {
       <Header onOrder={orderDefault} />
       <main>
         <Hero onStartDemo={() => configuratorRef.current?.showConfigurator()} />
+        <MetricsSection />
         <section id="demo" className="section section-paper">
           <div className="container">
             <SectionHead

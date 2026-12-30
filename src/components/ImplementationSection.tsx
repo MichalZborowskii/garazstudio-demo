@@ -71,50 +71,123 @@ const SNIPPETS: Record<Platform, Snippet> = {
   },
 };
 
+const COMPARISON_COLUMNS = ['Zwykły formularz', 'Konfigurator w iframe', 'GarażStudio'] as const;
+
+/** Wartości w kolejności kolumn z `COMPARISON_COLUMNS`. */
+const COMPARISON: readonly { feature: string; values: readonly [string, string, string] }[] = [
+  {
+    feature: 'Konwersja z ruchu',
+    values: [
+      'Klient pisze zapytanie, zanim pozna cenę',
+      'Klient widzi projekt, ale w osobnej ramce',
+      'Klient widzi projekt i cenę na Twojej stronie',
+    ],
+  },
+  {
+    feature: 'Dane dla handlowca',
+    values: ['Telefon i krótki opis', 'Zależą od dostawcy', 'Rzut 2D, otwory w cm i link do projektu 3D'],
+  },
+  {
+    feature: 'Pomiar Google Ads (gclid) i Meta',
+    values: [
+      'Działa, ale mierzy tylko wysłanie',
+      'Domyślnie nie widzi gclid ani zgód cookies',
+      'Zdarzenia w Twojej domenie, od konfiguracji do zapytania',
+    ],
+  },
+  {
+    feature: 'Przymiarka na zdjęciu działki',
+    values: ['Brak', 'Zależy od dostawcy', 'Tak, na własnym zdjęciu klienta'],
+  },
+  {
+    feature: 'Wygląd w motywie WordPress',
+    values: ['Przejmuje style motywu', 'Osobna ramka z własnym stylem', 'Twój kolor i logo, bez konfliktu ze stylami'],
+  },
+];
+
+/**
+ * Na telefonie wiersze układają się w bloki, a nazwa kolumny wraca przez `data-column`.
+ * Jawne role zachowują tabelę dla czytników ekranu także po zmianie `display`.
+ */
+function ComparisonTable() {
+  return (
+    <table className="comparison" role="table">
+      <caption className="sr-only">Porównanie formularza, konfiguratora w iframe i GarażStudio</caption>
+      <thead role="rowgroup">
+        <tr role="row">
+          <td role="cell" />
+          {COMPARISON_COLUMNS.map((column) => (
+            <th key={column} scope="col" role="columnheader">
+              {column}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody role="rowgroup">
+        {COMPARISON.map(({ feature, values }) => (
+          <tr key={feature} role="row">
+            <th scope="row" role="rowheader">
+              {feature}
+            </th>
+            {values.map((value, index) => (
+              <td key={COMPARISON_COLUMNS[index]} role="cell" data-column={COMPARISON_COLUMNS[index]}>
+                {value}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 export function ImplementationSection() {
   const [platform, setPlatform] = useState<Platform>('wordpress');
   const { code, params, steps, note } = SNIPPETS[platform];
   return (
     <section id="wdrozenie" className="section">
-      <div className="container split">
-        <div className="split-text">
-          <p className="kicker mono">02 / WDROŻENIE TECHNICZNE</p>
-          <h2>Działa na WordPressie i&nbsp;każdej stronie. Bez iframe.</h2>
-          <ol className="points">
-            {POINTS.map(({ title, code: shortcode, text }) => (
-              <li key={title}>
-                <h3>
-                  {title}
-                  {shortcode && <span className="mono"> {shortcode}</span>}
-                </h3>
-                <p>{text}</p>
-              </li>
-            ))}
-          </ol>
+      <div className="container">
+        <div className="split">
+          <div className="split-text">
+            <p className="kicker mono">02 / WDROŻENIE TECHNICZNE</p>
+            <h2>Działa na WordPressie i&nbsp;każdej stronie. Bez iframe.</h2>
+            <ol className="points">
+              {POINTS.map(({ title, code: shortcode, text }) => (
+                <li key={title}>
+                  <h3>
+                    {title}
+                    {shortcode && <span className="mono"> {shortcode}</span>}
+                  </h3>
+                  <p>{text}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+          <div className="dark">
+            <Tabs className="dark-tabs" label="Sposób osadzenia" value={platform} options={PLATFORMS} onChange={setPlatform} />
+            <pre className="snippet" tabIndex={0}>
+              <code>{code}</code>
+            </pre>
+            <dl className="dark-params">
+              {params.map(([name, meaning]) => (
+                <div key={name}>
+                  <dt className="mono">{name}</dt>
+                  <dd>{meaning}</dd>
+                </div>
+              ))}
+            </dl>
+            <ol className="dark-steps">
+              {steps.map((step, index) => (
+                <li key={step}>
+                  <span className="mono">{`0${index + 1}`}</span>
+                  {step}
+                </li>
+              ))}
+            </ol>
+            <p className="dark-note">{note}</p>
+          </div>
         </div>
-        <div className="dark">
-          <Tabs className="dark-tabs" label="Sposób osadzenia" value={platform} options={PLATFORMS} onChange={setPlatform} />
-          <pre className="snippet" tabIndex={0}>
-            <code>{code}</code>
-          </pre>
-          <dl className="dark-params">
-            {params.map(([name, meaning]) => (
-              <div key={name}>
-                <dt className="mono">{name}</dt>
-                <dd>{meaning}</dd>
-              </div>
-            ))}
-          </dl>
-          <ol className="dark-steps">
-            {steps.map((step, index) => (
-              <li key={step}>
-                <span className="mono">{`0${index + 1}`}</span>
-                {step}
-              </li>
-            ))}
-          </ol>
-          <p className="dark-note">{note}</p>
-        </div>
+        <ComparisonTable />
       </div>
     </section>
   );

@@ -333,8 +333,9 @@ interface FloorPlan2DProps {
 
 /** Rzut techniczny z tabelą położenia każdej bramy, drzwi i okna. */
 export function FloorPlan2D({ config, hasDetails = false }: FloorPlan2DProps) {
+  const items = listPlanItems(config);
   return (
-    <div className="floor-plan">
+    <div className="floor-plan" style={{ '--plan-rows': items.length } as CSSProperties}>
       <PlanDrawing config={config} />
       <div className="plan-table-wrap">
         <table className="plan-table mono">
@@ -349,7 +350,7 @@ export function FloorPlan2D({ config, hasDetails = false }: FloorPlan2DProps) {
             </tr>
           </thead>
           <tbody>
-            {listPlanItems(config).map((item) => (
+            {items.map((item) => (
               <tr key={`${item.symbol}-${item.id}`}>
                 <th scope="row">
                   <b>{item.symbol}</b> {item.name}

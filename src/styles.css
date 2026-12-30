@@ -50,7 +50,8 @@ dd,
 ul,
 ol,
 pre,
-fieldset {
+fieldset,
+figure {
   margin: 0;
   padding: 0;
 }
@@ -332,6 +333,7 @@ a {
   font-size: 1.0625rem;
   line-height: 1.55;
   color: var(--muted);
+  text-wrap: pretty;
 }
 
 .hero-actions {
@@ -375,12 +377,19 @@ a {
   text-wrap: balance;
 }
 
-/* Zdjęcie leży poza układem, więc wysokość rzędu ustala tekst, a nie proporcje pliku. */
 .hero-media {
-  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
-.hero-media img {
+/* Zdjęcie leży poza układem, więc wysokość rzędu ustala tekst, a nie proporcje pliku. */
+.hero-photo {
+  position: relative;
+  flex: 1 1 auto;
+}
+
+.hero-photo img {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -388,7 +397,92 @@ a {
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   object-fit: cover;
-  object-position: 39% 50%;
+  object-position: 86% 50%;
+}
+
+.hero-media figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 16px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.hero-media figcaption span:last-child {
+  color: var(--ink);
+}
+
+/* ---------- Wskaźniki ---------- */
+
+.metrics {
+  padding-block: 40px 24px;
+  border-top: 1px solid var(--line);
+}
+
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+
+/* Wspólne wiersze: nazwy i opisy stoją równo we wszystkich kolumnach. */
+.metrics-grid li {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+  min-width: 0;
+  padding: 0 24px 32px;
+}
+
+.metrics-grid li:first-child {
+  padding-left: 0;
+}
+
+.metrics-grid li:last-child {
+  padding-right: 0;
+}
+
+.metrics-grid li + li {
+  border-left: 1px solid var(--line);
+}
+
+.metric-value {
+  font-size: clamp(1.625rem, 2.4vw, 2.125rem);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.metrics-grid li:first-child .metric-value {
+  color: var(--accent);
+}
+
+.metrics-grid h3 {
+  margin-top: 12px;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+}
+
+.metrics-grid p {
+  margin-top: 6px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.metrics .hint {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
 }
 
 /* ---------- Demo na stronie ---------- */
@@ -1480,11 +1574,22 @@ input[aria-invalid] {
   border-bottom: 74px solid var(--surface);
   background: var(--surface);
   scrollbar-width: thin;
+  container-type: size;
 }
 
 .floor-plan {
   max-width: 900px;
   margin-inline: auto;
+}
+
+/* Odstęp należy do treści, więc przypis kończy się nad paskiem także po przewinięciu. */
+.viewport-plan .floor-plan {
+  padding-bottom: 16px;
+}
+
+/* Rysunek oddaje miejsce wierszom tabeli, żeby przypis było widać bez przewijania. */
+.viewport-plan .plan-drawing {
+  max-height: clamp(300px, 100cqh - 110px - var(--plan-rows) * 30px, 500px);
 }
 
 .plan-drawing {
@@ -1779,6 +1884,48 @@ input[aria-invalid] {
 
 .dark-steps li {
   grid-template-columns: 24px minmax(0, 1fr);
+}
+
+.comparison {
+  width: 100%;
+  margin-top: 56px;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+.comparison th,
+.comparison td {
+  padding: 14px 24px 14px 0;
+  border-bottom: 1px solid var(--line);
+  font-weight: 400;
+  text-align: left;
+  vertical-align: top;
+}
+
+.comparison td {
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.comparison thead th,
+.comparison tbody th {
+  font-weight: 600;
+}
+
+.comparison thead :is(th, td) {
+  border-top: 1px solid var(--line);
+}
+
+.comparison :is(th, td):last-child {
+  padding-inline: 16px 0;
+  color: var(--ink);
+}
+
+.comparison thead th:last-child {
+  border-top-color: var(--accent);
+  box-shadow: inset 0 2px 0 var(--accent);
 }
 
 /* ---------- Przykłady ---------- */
@@ -2269,9 +2416,60 @@ code {
     padding: 6px 8px;
     font-size: 0.75rem;
   }
+
+  /* W wąskiej kolumnie wysoki kadr ucinałby garaż z boku. */
+  .hero-media {
+    justify-content: center;
+  }
+
+  .hero-photo {
+    flex: none;
+    aspect-ratio: 1;
+  }
+
+  /* Ikony nad podpisami podnoszą pasek narzędzi. */
+  .viewport-plan {
+    border-bottom-width: 88px;
+  }
 }
 
 @media (max-width: 959px) {
+  .metrics {
+    padding-block: 4px 20px;
+  }
+
+  .metrics-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .metrics-grid li {
+    padding-top: 28px;
+    padding-bottom: 28px;
+  }
+
+  .metrics-grid li:nth-child(odd) {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .metrics-grid li:nth-child(even) {
+    padding-right: 0;
+  }
+
+  .metrics-grid li:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+
+  .comparison {
+    margin-top: 40px;
+    font-size: 0.875rem;
+  }
+
+  .comparison th,
+  .comparison td {
+    padding-right: 16px;
+  }
+
   .hero,
   .split {
     gap: 28px;
@@ -2336,7 +2534,12 @@ code {
     position: relative;
     inset: auto;
     padding: 12px 12px 0;
-    border-bottom-width: 72px;
+    border-bottom-width: 80px;
+    container-type: normal;
+  }
+
+  .viewport-plan .plan-drawing {
+    max-height: 500px;
   }
 
   /* Rzut pokazujemy w całości, z tabelą. Strona przewija go razem z panelem. */
@@ -2451,7 +2654,7 @@ code {
     padding-block: 32px;
   }
 
-  .hero-media {
+  .hero-photo {
     aspect-ratio: 3 / 2;
   }
 
@@ -2658,6 +2861,84 @@ code {
 
   .faq p {
     padding: 0 20px 18px;
+  }
+}
+
+@media (max-width: 559px) {
+  .metrics {
+    padding-block: 24px 20px;
+  }
+
+  .metrics-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .metrics-grid li,
+  .metrics-grid li:nth-child(n + 3) {
+    padding: 20px 0;
+  }
+
+  .metrics-grid li:first-child {
+    padding-top: 0;
+  }
+
+  .metrics-grid li + li {
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+
+  .metrics-grid h3 {
+    margin-top: 6px;
+  }
+
+  .metrics-grid p {
+    margin-top: 4px;
+  }
+
+  /* Tabela bez przewijania w bok: każda cecha to blok z trzema podpisanymi wartościami. */
+  .comparison,
+  .comparison tbody,
+  .comparison tr,
+  .comparison tbody th {
+    display: block;
+  }
+
+  .comparison thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .comparison tbody tr {
+    padding: 16px 0;
+    border-top: 1px solid var(--line-strong);
+  }
+
+  .comparison tbody th {
+    padding: 0 0 6px;
+    border: 0;
+    font-size: 1rem;
+  }
+
+  .comparison tbody td,
+  .comparison tbody td:last-child {
+    display: grid;
+    grid-template-columns: 116px minmax(0, 1fr);
+    gap: 12px;
+    padding: 6px 0;
+    border: 0;
+  }
+
+  .comparison tbody td::before {
+    content: attr(data-column);
+    text-wrap: balance;
+  }
+
+  .comparison tbody td:last-child::before {
+    font-weight: 600;
+    color: var(--accent);
   }
 }
 

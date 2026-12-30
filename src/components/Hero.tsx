@@ -1,7 +1,8 @@
 import { SAMPLES_URL } from '../engine/types';
 
+/* `\u2060` trzyma zakres wymiarów w jednej linii. */
 const FACTS = [
-  { title: '7 dachów / 16 kolorów', detail: 'Wymiary 3-12 x 3-10 m, 1-3 bramy' },
+  { title: '7 dachów / 16 kolorów', detail: 'Wymiary 3-\u206012 x 3-\u206010 m, 1-\u20603 bramy' },
   { title: 'WordPress .zip', detail: 'Gotowa wtyczka lub kod HTML' },
   { title: 'Od 299 zł netto', detail: 'Miesięcznie, bez prowizji od sprzedaży' },
 ] as const;
@@ -19,8 +20,8 @@ export function Hero({ onStartDemo }: HeroProps) {
           Konfigurator garaży 3D na Twoją stronę. <span>Bez iframe.</span>
         </h1>
         <p className="hero-lead">
-          Klient sam dobiera wymiary i dach, ustawia bramy, drzwi i okna co do centymetra i przymierza garaż na zdjęciu
-          działki. Ty dostajesz specyfikację z rzutem 2D i linkiem do projektu na maila lub do CRM.
+          Klient sam ustawia wymiary, dach, bramy i okna co do centymetra oraz przymierza garaż na zdjęciu działki. Na
+          Twojego maila lub do CRM trafia gotowa specyfikacja z rzutem 2D - zamiast ogólnikowego "proszę o wycenę".
         </p>
         <div className="hero-actions">
           <a className="button button-primary" href="#demo" onClick={onStartDemo}>
@@ -39,15 +40,21 @@ export function Hero({ onStartDemo }: HeroProps) {
           ))}
         </ul>
       </div>
-      <div className="hero-media">
-        <img
-          src={`${SAMPLES_URL}yard-1-after.jpg`}
-          alt="Wizualizacja grafitowego garażu z bramą w kolorze złoty dąb na podjeździe przy domu"
-          width={1400}
-          height={787}
-          fetchPriority="high"
-        />
-      </div>
+      <figure className="hero-media">
+        <div className="hero-photo">
+          <img
+            src={`${SAMPLES_URL}yard-1-after.jpg`}
+            alt="Wizualizacja grafitowego garażu z bramą w kolorze złoty dąb na podjeździe przy domu"
+            width={1400}
+            height={787}
+            fetchPriority="high"
+          />
+        </div>
+        <figcaption className="mono">
+          <span>PRZYKŁAD NA PODJEŹDZIE</span>
+          <span>6,0 x 5,0 m | Attyka | RAL 7016 + Złoty dąb</span>
+        </figcaption>
+      </figure>
     </section>
   );
 }

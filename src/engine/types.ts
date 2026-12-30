@@ -448,7 +448,7 @@ export const SAMPLE_PRESETS: readonly SamplePreset[] = [
     beforeSrc: samplePhotoUrl('yard-1'),
     afterSrc: `${SAMPLES_URL}yard-1-after.jpg`,
     config: YARD_1_CONFIG,
-    placement: { x: -0.1, y: 0.1, scale: 1.15, rotation: 21, cameraHeight: 2.1 },
+    placement: { x: 0.34, y: 0.16, scale: 0.78, rotation: 20, cameraHeight: 1.7 },
   },
   {
     id: 'yard-2',
